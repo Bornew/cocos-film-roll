@@ -96,8 +96,8 @@ export function createFilmSound() {
       const ripple = 1 + .24 * (1 - speed) * Math.cos(holes * 2 * Math.PI)
       filter.frequency.setTargetAtTime(900 + speed * 1450, now, .012)
       level.gain.cancelScheduledValues(now)
-      level.gain.setTargetAtTime(.048 * Math.sqrt(speed) * ripple, now, .007)
-      level.gain.setTargetAtTime(0, now + .027, .012)
+      level.gain.setTargetAtTime(.032 * Math.sqrt(speed) * ripple, now, .007)
+      level.gain.setTargetAtTime(0, now + .022, .008)
     },
     settle(delay: number) {
       const moved = Boolean(friction)

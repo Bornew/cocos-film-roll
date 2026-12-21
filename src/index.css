@@ -54,6 +54,16 @@
   padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 }
 
+/* Keep native selection and image callouts out of the film gesture area. */
+.film-stage > section,
+.film-stage > section * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Embedded phone previews can report zero insets even with a device frame. */
 @media (orientation: portrait) and (max-width: 540px) and (min-height: 740px) {
   .film-stage {

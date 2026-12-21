@@ -10,7 +10,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'reac
 import canister from './assets/coco-2026.png?inline'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
-const soundtrackUrl = `${assetPathPrefix}/jazz-brunch-rain.mp3`
+const soundtrackUrl = `${assetPathPrefix}/jazz-brunch.mp3`
 type FilmFrame = { date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string }
 const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
 const film: FilmFrame[] = imported.length ? (imported as FilmFrame[]).map(item => ({
@@ -593,7 +593,7 @@ function FilmRoll() {
   const showReset = pausedFrame > 0 ? pauseCue === 'rewind' : atEnd && cueReady
   const hintPlacement = {
     left: '50%',
-    top: horizontal ? 'calc(var(--track) - var(--camera) * .47 - 40px)' : '-9px',
+    top: horizontal ? 'calc(var(--track) - var(--camera) * .47 - 31px)' : '-9px',
     transform: 'translateX(-50%)',
   }
   const status = rewinding ? 'Rewinding' : held ? 'Release to pause'
@@ -613,7 +613,8 @@ function FilmRoll() {
         <DownloadRoll horizontal={horizontal} />
       </header>
 
-      <section ref={stage} aria-labelledby="page-title" className={`relative isolate flex-1 ${horizontal ? 'min-h-[218px]' : 'min-h-[calc(var(--hero-camera)*.61+132px)]'}`}
+      <section ref={stage} onContextMenu={event => event.preventDefault()}
+        onDragStart={event => event.preventDefault()} aria-labelledby="page-title" className={`relative isolate flex-1 ${horizontal ? 'min-h-[218px]' : 'min-h-[calc(var(--hero-camera)*.61+132px)]'}`}
         style={{
           '--hero-camera': 'min(84vw, 72dvh, 516px)',
           '--landing-center': 'max(calc(var(--device-depth) / 2 + 12px), calc(50% - 26px - min(5dvh, 44px)))',
@@ -625,7 +626,7 @@ function FilmRoll() {
           '--track': horizontal ? 'calc(50% + 9px - var(--camera) * .03)' : '50%',
           // Reserve room along the pull axis for the canister, one frame and the leader.
           '--frame-width': horizontal
-            ? 'min(292px, calc((var(--stage-height, 60dvh) - 68px) * 376 / 486), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
+            ? 'min(310px, calc((var(--stage-height, 60dvh) - 68px) * 1.06 * 376 / 486), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
             : 'min(334px, 66.24vw, calc((var(--stage-height, 60dvh) - 52px) / (296 / 376 + 2 / 3)))',
           '--strip': 'calc(var(--camera) * 376 / 486)',
           // Remove the sprocket margins before applying the same landscape 3:2 crop on either axis.
@@ -692,6 +693,7 @@ function FilmRoll() {
             className={`pointer-events-auto absolute cursor-grab touch-none select-none rounded-md outline-rust transition-[left,top] duration-[var(--travel-time)] ease-[var(--travel-ease)] active:cursor-grabbing ${horizontal ? 'top-(--track) left-[calc(var(--slot)-var(--device-depth))] h-[max(var(--strip),var(--camera))] w-[min(calc(100%_-_var(--slot)_+_var(--device-depth)),calc(var(--device-depth)_+_max(56px,var(--pull))))] -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth))] left-1/2 h-[calc(var(--device-depth)_+_max(56px,var(--pull)))] w-(--camera) -translate-x-1/2'} focus-visible:outline-offset-[-3px]`}
             onPointerDown={(event) => {
               if (event.button !== 0 || gesture.current) return
+              event.preventDefault()
               event.currentTarget.setPointerCapture(event.pointerId)
               begin(event.pointerId, horizontal ? event.clientX : event.clientY)
             }}
@@ -699,7 +701,6 @@ function FilmRoll() {
             onPointerUp={(event) => { if (gesture.current?.pointer === event.pointerId) end(true) }}
             onPointerCancel={(event) => { if (gesture.current?.pointer === event.pointerId) end() }}
             onLostPointerCapture={(event) => { if (gesture.current?.pointer === event.pointerId) end() }}
-            onContextMenu={(event) => event.preventDefault()}
             onKeyDown={onKeyDown}
             onKeyUp={(event) => {
               if (event.key === ' ' || event.key === 'Enter') {
