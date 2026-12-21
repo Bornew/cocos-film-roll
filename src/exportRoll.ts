@@ -110,7 +110,7 @@ async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[]
     score.buffer = buffer
     score.loop = true
     const volume = audio.createGain()
-    volume.gain.value = .6
+    volume.gain.value = 1
     score.connect(volume).connect(output)
     const chunks: Blob[] = []
     let writer: MediaRecorder
@@ -154,7 +154,7 @@ async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[]
       const duration = video ? video.duration : current ? 3 : 5
       const start = audio.currentTime
       if (!current) {
-        volume.gain.setValueAtTime(.6, start + 3)
+        volume.gain.setValueAtTime(1, start + 3)
         volume.gain.linearRampToValueAtTime(0, start + 5)
       }
       let lastTime = -1
@@ -171,7 +171,7 @@ async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[]
           throw new Error('Playback stalled')
         }
         if (video || !current) draw(frame, current, date, lines, seconds)
-        scene.paint(i, pullTime)
+        scene.paint(i, pullTime, !current ? seconds : 0)
         progress((i + .4 + .6 * Math.min(seconds / duration, 1)) / (frames.length + 1))
         if (video ? video.ended : seconds >= duration) break
         await new Promise(resolve => setTimeout(resolve, video ? 40 : 66))

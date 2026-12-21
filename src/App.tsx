@@ -10,6 +10,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'reac
 import canister from './assets/coco-2026.png?inline'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
+const soundtrackUrl = `${assetPathPrefix}/bossa-antigua.mp3`
 type FilmFrame = { date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string }
 const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
 const film: FilmFrame[] = imported.length ? (imported as FilmFrame[]).map(item => ({
@@ -67,7 +68,7 @@ function DownloadRoll({ horizontal }: { horizontal: boolean }) {
     const stop = () => { if (document.hidden) controller.abort() }
     document.addEventListener('visibilitychange', stop)
     try {
-      const video = await exportRoll(horizontal, frames, closingLines, assetPathPrefix + '/soft-focus.mp3',
+      const video = await exportRoll(horizontal, frames, closingLines, soundtrackUrl,
         controller.signal, p => setProgress(Math.floor(p * 100)))
       controller.signal.throwIfAborted()
       const link = document.createElement('a')
@@ -155,7 +156,6 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     const track = audio.current
     const button = pullButton.current
     if (!track || !button) return
-    track.volume = 0.6
 
     function tryStart() {
       if (!autoStart.current || !track?.paused) return
@@ -196,9 +196,9 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     }
   }
 
-  const label = playing ? 'Pause Soft Focus' : 'Play Soft Focus'
+  const label = playing ? 'Pause Bossa Antigua' : 'Play Bossa Antigua'
   return <div className="soundtrack" ref={player} data-open={expanded}>
-    <audio ref={audio} src={`${assetPathPrefix}/soft-focus.mp3`} loop preload="auto"
+    <audio ref={audio} src={soundtrackUrl} loop preload="auto"
       onPlaying={() => { autoStart.current = false; setUnavailable(false); setPlaying(true) }}
       onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
       onError={() => { setPlaying(false); setUnavailable(true) }} />
@@ -211,8 +211,9 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     </button>
     <div id="music-panel" className="music-panel" role="group" aria-label="Music controls" aria-hidden={!expanded}>
       <div>
-        <p className="track-title">Soft Focus</p>
-        <p className="track-credit" role="status">{unavailable ? 'Tap play to retry' : 'Original Score'}</p>
+        <p className="track-title">Bossa Antigua</p>
+        <p className="track-credit" role="status">{unavailable ? 'Tap play to retry' :
+          <a href={`${import.meta.env.BASE_URL}music.html`} target="_blank" rel="noopener" title="Music credits · CC BY 4.0" tabIndex={expanded ? 0 : -1}>Kevin MacLeod</a>}</p>
       </div>
       <button type="button" className="track-toggle" disabled={!expanded} onClick={toggle} aria-label={label} title={label}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -238,10 +239,12 @@ function PosterMarks() {
   </svg>
 }
 
+const holesPerFrame = (horizontal: boolean) => horizontal ? 7 : 16
+
 function Perforations({ horizontal }: { horizontal: boolean }) {
   return <span aria-hidden="true" className={`pointer-events-none absolute inset-0 flex justify-between ${horizontal ? 'flex-col' : ''}`}>
     {[0, 1].map((edge) => <span key={edge} className={`flex justify-between overflow-hidden ${horizontal ? 'px-1.5 py-[5px]' : 'flex-col px-[5px] py-1.5'}`}>
-      {Array.from({ length: horizontal ? 7 : 16 }, (_, i) => <i key={i} className={`${horizontal ? 'h-[7px] w-[9%]' : 'h-[3.8%] w-[7px]'} block shrink-0 rounded-[1.5px] bg-paper`} />)}
+      {Array.from({ length: holesPerFrame(horizontal) }, (_, i) => <i key={i} className={`${horizontal ? 'h-[7px] w-[9%]' : 'h-[3.8%] w-[7px]'} block shrink-0 rounded-[1.5px] bg-paper`} />)}
     </span>)}
   </span>
 }
@@ -344,6 +347,8 @@ export default function App() {
 
 const landscapeQuery = '(orientation: landscape) and (any-pointer: coarse), (orientation: landscape) and (max-height: 540px)'
 
+const rewindEase = 'cubic-bezier(.333,.06,.667,.393)'
+const snapEase = 'cubic-bezier(.30,.35,.22,1.38)'
 const rewindMs = 1120
 const rewindStopMs = 180
 
@@ -509,7 +514,7 @@ function FilmRoll() {
 
   function advance(current: Gesture, target: number) {
     const value = clampFrame(target)
-    filmSound.current?.move(value - current.value)
+    filmSound.current?.move(value - current.value, value * holesPerFrame(horizontal))
     current.value = value
     setPosition(value)
   }
@@ -544,28 +549,24 @@ function FilmRoll() {
   }
 
   const exposed = position >= film.length + .88
-  const [developed, setDeveloped] = useState(false)
+  const atEnd = position === lastFrame && !rewinding
+  const endNote = useRef<HTMLParagraphElement>(null)
   const [cueReady, setCueReady] = useState(false)
   useEffect(() => {
-    if (!exposed) {
-      setDeveloped(false)
-      return
+    setCueReady(false)
+    if (!exposed) return
+    let canceled = false
+    let timer: number | undefined
+    // With reduced motion the text is already visible and there are no animations.
+    const lines = endNote.current!.getAnimations({ subtree: true })
+    Promise.allSettled(lines.map(line => line.finished)).then(() => {
+      if (!canceled) timer = window.setTimeout(() => setCueReady(true), 800)
+    })
+    return () => {
+      canceled = true
+      window.clearTimeout(timer)
     }
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const skipAnimation = () => { if (reduced.matches) setDeveloped(true) }
-    skipAnimation()
-    reduced.addEventListener('change', skipAnimation)
-    return () => reduced.removeEventListener('change', skipAnimation)
   }, [exposed])
-
-  useEffect(() => {
-    if (!developed) {
-      setCueReady(false)
-      return
-    }
-    const timer = window.setTimeout(() => setCueReady(true), 1000)
-    return () => window.clearTimeout(timer)
-  }, [developed])
 
   const pausedFrame = !held && !dragging && !rewinding && position > 0 && position < lastFrame ? position : 0
   const [pauseCue, setPauseCue] = useState<'hidden' | 'hold' | 'rewind'>('hidden')
@@ -588,7 +589,7 @@ function FilmRoll() {
   }, [pausedFrame])
 
   const showHold = pausedFrame > 0 && pauseCue === 'hold'
-  const showReset = pausedFrame > 0 ? pauseCue === 'rewind' : position === lastFrame && cueReady && !rewinding
+  const showReset = pausedFrame > 0 ? pauseCue === 'rewind' : atEnd && cueReady
   const hintPlacement = {
     left: '50%',
     top: horizontal ? 'calc(var(--track) - var(--camera) * .47 - 40px)' : '-9px',
@@ -600,7 +601,12 @@ function FilmRoll() {
   return (
     <main className={`film-stage mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col overflow-x-clip ${horizontal ? '[--gutter:12px] sm:[--gutter:16px] lg:[--gutter:24px]' : '[--gutter:16px] sm:[--gutter:40px] lg:[--gutter:64px]'}`}>
       <Projection />
-      <header className={`grid grid-cols-[1fr_auto_1fr] items-center font-mono text-xs uppercase tracking-[.13em] text-muted ${horizontal ? 'min-h-11' : 'min-h-[58px] sm:min-h-16'}`}>
+      <header data-transport={held || rewinding}
+        style={{
+          '--record-angle': `${position * 120}deg`,
+          '--record-travel': held ? 'none' : rewinding ? `rotate ${rewindMs}ms ${rewindEase}` : `rotate 400ms ${snapEase}`,
+        } as CSSProperties}
+        className={`grid grid-cols-[1fr_auto_1fr] items-center font-mono text-xs uppercase tracking-[.13em] text-muted ${horizontal ? 'min-h-11' : 'min-h-[58px] sm:min-h-16'}`}>
         <Soundtrack pullButton={pullButton} />
         <h1 id="page-title"><RollTitle face={titleFace} horizontal={horizontal} /></h1>
         <DownloadRoll horizontal={horizontal} />
@@ -608,7 +614,7 @@ function FilmRoll() {
 
       <section ref={stage} aria-labelledby="page-title" className={`relative isolate flex-1 ${horizontal ? 'min-h-[218px]' : 'min-h-[calc(var(--hero-camera)*.61+132px)]'}`}
         style={{
-          '--hero-camera': 'min(92vw, 72dvh, 516px)',
+          '--hero-camera': 'min(84vw, 72dvh, 516px)',
           '--landing-center': 'max(calc(var(--device-depth) / 2 + 12px), calc(50% - 26px - min(5dvh, 44px)))',
           '--landing-slot': 'calc(var(--landing-center) + var(--device-depth) / 2)',
           // The 486×296 cutout has a 376px-wide exit along its lower edge.
@@ -619,7 +625,7 @@ function FilmRoll() {
           // Reserve room along the pull axis for the canister, one frame and the leader.
           '--frame-width': horizontal
             ? 'min(292px, calc((var(--stage-height, 60dvh) - 68px) * 376 / 486), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
-            : 'min(334px, 72vw, calc((var(--stage-height, 60dvh) - 52px) / (296 / 376 + 2 / 3)))',
+            : 'min(334px, 66.24vw, calc((var(--stage-height, 60dvh) - 52px) / (296 / 376 + 2 / 3)))',
           '--strip': 'calc(var(--camera) * 376 / 486)',
           // Remove the sprocket margins before applying the same landscape 3:2 crop on either axis.
           '--pitch': horizontal
@@ -665,17 +671,12 @@ function FilmRoll() {
             style={{ transform: 'translate(var(--film-x), var(--film-y))',
               animationDelay: returned ? 'var(--cue-delay)' : undefined,
               transitionDuration: rewinding ? `400ms,${rewindMs}ms` : 'var(--travel-time)',
-              transitionTimingFunction: rewinding ? 'ease-out, cubic-bezier(.333,.06,.667,.393)'
-                : held || returned ? undefined : 'cubic-bezier(.22,.8,.25,1), cubic-bezier(.30,.35,.22,1.38)' }}>
+              transitionTimingFunction: rewinding ? `ease-out, ${rewindEase}`
+                : held || returned ? undefined : `cubic-bezier(.22,.8,.25,1), ${snapEase}` }}>
             <figure aria-hidden={position <= film.length} className={`relative m-0 shrink-0 ${horizontal ? 'h-full w-(--pitch) px-1 py-[17px]' : 'h-(--pitch) w-full px-[18px] py-1'}`}>
               <Perforations horizontal={horizontal} />
-              <div className="film-end" data-exposed={exposed}
-                onAnimationEnd={event => {
-                  if (exposed && event.animationName === 'develop-print' && event.target === event.currentTarget.querySelector('.end-note span:last-child')) {
-                    setDeveloped(true)
-                  }
-                }}>
-                <p className="end-note">{closingLines.map(line => <span key={line}>{line} </span>)}</p>
+              <div className="film-end" data-exposed={exposed}>
+                <p ref={endNote} className="end-note">{closingLines.map(line => <span key={line}>{line} </span>)}</p>
               </div>
             </figure>
             {[...film].reverse().map((item, i) => <Frame key={JSON.stringify(item)} item={item} horizontal={horizontal} visible={i >= film.length - shown} />)}

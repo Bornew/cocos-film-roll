@@ -45,7 +45,7 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
   const ctx = canvas.getContext('2d', { alpha: false })!
   ctx.scale(2, 2)
   const background = backdrop(width, height)
-  const strip = horizontal ? 264 : 306
+  const strip = horizontal ? 264 : 282
   const pitch = horizontal ? (strip - 34) * 1.5 + 8 : (strip - 36) * 2 / 3 + 8
   const frameWidth = horizontal ? pitch : strip
   const frameHeight = horizontal ? strip : pitch
@@ -74,7 +74,7 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
     return frame
   }
 
-  function paint(index: number, seconds: number) {
+  function paint(index: number, seconds: number, creditTime = 0) {
     const elapsed = seconds - (index === 0 ? intro : 0)
     const t = Math.min(1, Math.max(0, elapsed / advance))
     const travel = 1 - (1 - Math.min(1, Math.max(0, elapsed / .4))) ** 3
@@ -87,6 +87,16 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
     // Smooth the ends of the pull while keeping the middle nearly linear.
     const pull = (t + t * t * (3 - 2 * t)) / 2
     ctx.drawImage(background, 0, 0, width, height)
+    if (creditTime > 0) {
+      ctx.save()
+      ctx.globalAlpha = Math.min(1, creditTime * 2)
+      ctx.fillStyle = '#e3bd91'
+      ctx.textAlign = 'center'
+      ctx.font = '10px monospace'
+      ctx.fillText('Bossa Antigua · Kevin MacLeod · incompetech.com', width / 2, 55)
+      ctx.fillText('Edited · creativecommons.org/licenses/by/4.0/', width / 2, 68)
+      ctx.restore()
+    }
     ctx.fillStyle = '#ffdda21a'
     ctx.fillRect(width * .13 + Math.sin(seconds * 2) * 1.5, 0, .5, height)
     ctx.save()

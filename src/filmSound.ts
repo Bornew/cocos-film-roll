@@ -23,12 +23,7 @@ export function createFilmSound() {
   const lock = clickBuffer(ctx, true)
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
   const samples = noise.getChannelData(0)
-  // A slightly uneven scrape as the perforations slide over the gate.
-  for (let i = 0; i < samples.length; i++) {
-    const phase = i / samples.length * 2 * Math.PI
-    const texture = .78 + .22 * Math.cos(phase * 8) + .09 * Math.sin(phase * 19)
-    samples[i] = (Math.random() * 2 - 1) * texture
-  }
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
 
   const filter = ctx.createBiquadFilter()
   filter.type = 'bandpass'
@@ -37,9 +32,10 @@ export function createFilmSound() {
   level.gain.value = 0
   filter.connect(level).connect(ctx.destination)
   let friction: AudioBufferSourceNode | undefined
-  let pendingMove = 0
+  let pendingMove: { delta: number; holes: number } | undefined
   let pendingLock = 0
   let lastMove = 0
+  let velocity = 0
 
   function click(buffer: AudioBuffer) {
     if (ctx.state !== 'running') return
@@ -50,7 +46,7 @@ export function createFilmSound() {
   }
 
   function stop() {
-    pendingMove = 0
+    pendingMove = undefined
     window.clearTimeout(pendingLock)
     if (!friction) return
     const now = ctx.currentTime
@@ -63,23 +59,28 @@ export function createFilmSound() {
   return {
     begin() {
       stop()
+      velocity = 0
       lastMove = performance.now()
       if (ctx.state !== 'running') {
         // Replay the first movement if the audio device was still waking up.
         void ctx.resume().then(() => {
-          if (pendingMove) this.move(pendingMove)
+          if (pendingMove) this.move(pendingMove.delta, pendingMove.holes)
         }).catch(() => {})
       }
     },
-    move(delta: number) {
+    move(delta: number, holes: number) {
       if (!delta) return
       if (ctx.state !== 'running') {
-        pendingMove = delta
+        pendingMove = { delta, holes }
         return
       }
-      pendingMove = 0
+      pendingMove = undefined
       const time = performance.now()
-      const speed = Math.min(1, Math.abs(delta) * 1000 / Math.max(8, time - lastMove) / 4)
+      // Smooth irregular pointer events over 20 ms, without counting time spent at rest.
+      const dt = Math.max(1, Math.min(time - lastMove, 32))
+      if (time - lastMove > 80) velocity = 0
+      velocity += (Math.abs(delta) * 1000 / dt - velocity) * (1 - Math.exp(-dt / 20))
+      const speed = velocity / (velocity + 1.8)
       lastMove = time
       const now = ctx.currentTime
       if (!friction) {
@@ -90,12 +91,13 @@ export function createFilmSound() {
         friction.connect(filter)
         friction.start()
       }
-      friction.playbackRate.setTargetAtTime(.6 + speed * 1.8, now, .04)
-      filter.frequency.setTargetAtTime(1150 + speed * 1200, now, .04)
-      // Let the sound die away even when the finger stays down without moving.
+      // Anchor the texture to sprocket position in both directions. At high
+      // speeds individual holes blend into a continuous, slightly brighter scrape.
+      const ripple = 1 + .24 * (1 - speed) * Math.cos(holes * 2 * Math.PI)
+      filter.frequency.setTargetAtTime(900 + speed * 1450, now, .012)
       level.gain.cancelScheduledValues(now)
-      level.gain.setTargetAtTime(.055 + speed * .058, now, .018)
-      level.gain.setTargetAtTime(0, now + .045, .023)
+      level.gain.setTargetAtTime(.048 * Math.sqrt(speed) * ripple, now, .007)
+      level.gain.setTargetAtTime(0, now + .027, .012)
     },
     settle(delay: number) {
       const moved = Boolean(friction)

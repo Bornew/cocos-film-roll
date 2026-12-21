@@ -48,7 +48,16 @@
   background: #100e0d;
   box-shadow: 0 0 0 .5px #fae7bd99;
 }
-.vinyl-key[data-playing="true"] .vinyl-label { animation-play-state: running; }
+/* Keep the playback angle while film movement drives the independent rotate property. */
+@media (prefers-reduced-motion: no-preference) {
+  .vinyl-label {
+    rotate: var(--record-angle);
+    transition: var(--record-travel);
+  }
+  header[data-transport="false"] .vinyl-key[data-playing="true"] .vinyl-label {
+    animation-play-state: running;
+  }
+}
 @keyframes vinyl-spin { to { transform: rotate(360deg); } }
 @media (hover: hover) { .vinyl-key:hover { filter: brightness(1.17); } }
 @media (prefers-reduced-motion: reduce) { .vinyl-label { animation: none; } }
@@ -92,8 +101,9 @@
   opacity: 1;
   transition: opacity 160ms 110ms;
 }
-.track-title { font: 400 21px/1.05 Lobster, cursive; }
+.track-title { font: 400 18px/1.1 Lobster, cursive; }
 .track-credit { font-size: 11px; line-height: 15px; color: #dcc1a1; }
+.track-credit a:hover { text-decoration: underline; }
 .track-toggle {
   position: absolute;
   right: 0;
