@@ -1,0 +1,209 @@
+import { createScene } from './filmScene'
+
+type Frame = { date: string; still?: string; motion?: string }
+type Media = HTMLVideoElement | HTMLImageElement
+
+function loadFrame(frame: Frame, signal: AbortSignal): Promise<Media> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const timer = window.setTimeout(() => fail(new Error('Media load timed out')), 30000)
+    const cancel = () => fail(signal.reason)
+    const cleanup = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', cancel)
+    }
+    function fail(error: unknown) {
+      cleanup()
+      reject(error)
+    }
+    signal.addEventListener('abort', cancel)
+    decodeFrame(frame).then(media => { cleanup(); resolve(media) }, fail)
+  })
+}
+
+async function decodeFrame(frame: Frame): Promise<Media> {
+  if (frame.motion) {
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'auto'
+    await new Promise<void>((resolve, reject) => {
+      video.onloadeddata = () => resolve()
+      video.onerror = () => reject(new Error('Video unavailable'))
+      video.src = frame.motion!
+    })
+    return video
+  }
+  const photo = new Image()
+  photo.src = frame.still!
+  await photo.decode()
+  return photo
+}
+
+function draw(ctx: CanvasRenderingContext2D, media: Media | null, date: string, lines: string[], seconds: number) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, 0, 1104, 736)
+  ctx.clip()
+  if (media) {
+    const w = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth
+    const h = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight
+    const scale = Math.max(1104 / w, 736 / h)
+    ctx.filter = 'contrast(.91) brightness(1.03) saturate(.88) sepia(.16)'
+    ctx.drawImage(media, (1104 - w * scale) / 2, (736 - h * scale) / 2, w * scale, h * scale)
+    ctx.filter = 'none'
+    const shade = ctx.createLinearGradient(0, 550, 0, 736)
+    shade.addColorStop(0, 'transparent')
+    shade.addColorStop(1, '#1f170faa')
+    ctx.fillStyle = shade
+    ctx.fillRect(0, 550, 1104, 186)
+    ctx.fillStyle = '#ffca37'
+    ctx.font = '46px monospace'
+    ctx.textAlign = 'right'
+    ctx.fillText(date.slice(2).replaceAll('-', ' '), 1074, 698)
+  } else {
+    const leak = ctx.createLinearGradient(0, 0, 350, 35)
+    leak.addColorStop(0, '#a54926')
+    leak.addColorStop(.25, '#53291c')
+    leak.addColorStop(1, '#201a17')
+    ctx.fillStyle = leak
+    ctx.fillRect(0, 0, 1104, 736)
+    ctx.fillStyle = '#f5e5ca'
+    ctx.textAlign = 'center'
+    ctx.font = '54px monospace'
+    lines.forEach((line, i) => {
+      const t = Math.min(1, Math.max(0, (seconds - .25 - i * .6) / 2.5))
+      ctx.globalAlpha = t * t * (3 - 2 * t)
+      ctx.filter = t === 1 ? 'none' : 'blur(' + 10 * (1 - t) ** 2 + 'px)'
+      if (ctx.measureText(line).width <= 1030) {
+        ctx.fillText(line, 552, 290 + 116 * i)
+      } else {
+        const split = line.lastIndexOf(' ', Math.ceil(line.length / 2))
+        ctx.fillText(line.slice(0, split), 552, 290 + 116 * i, 1030)
+        ctx.fillText(line.slice(split + 1), 552, 368 + 116 * i, 1030)
+      }
+    })
+  }
+  ctx.restore()
+}
+
+async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[], lines: string[], music: string, signal: AbortSignal, progress: (p: number) => void) {
+  const canvas = document.createElement('canvas')
+  const audio = new AudioContext()
+  const ready = audio.resume()
+  const scene = await createScene(canvas, horizontal).catch(error => {
+    void audio.close()
+    throw error
+  })
+  const output = audio.createMediaStreamDestination()
+  const stream = canvas.captureStream(24)
+  stream.addTrack(output.stream.getAudioTracks()[0])
+  let recorder: MediaRecorder | undefined
+  let current: Media | null = null
+  try {
+    const [buffer, first] = await Promise.all([
+      fetch(music, { signal }).then(r => r.arrayBuffer()).then(data => audio.decodeAudioData(data)),
+      loadFrame(frames[0], signal), ready
+    ])
+    signal.throwIfAborted()
+    const score = audio.createBufferSource()
+    score.buffer = buffer
+    score.loop = true
+    const volume = audio.createGain()
+    volume.gain.value = .6
+    score.connect(volume).connect(output)
+    const chunks: Blob[] = []
+    let writer: MediaRecorder
+    try {
+      writer = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4500000 })
+      writer.start(1000)
+    } catch {
+      throw new EncodingFailure()
+    }
+    recorder = writer
+    const stopped = new Promise<void>(resolve => { writer.onstop = () => resolve() })
+    writer.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
+    score.start()
+    // Preload just one exposure ahead so long rolls do not retain all decoded photos.
+    let next: Promise<Media | null> = Promise.resolve(first)
+    for (let i = 0; i <= frames.length; i++) {
+      current = await next
+      signal.throwIfAborted()
+      if (i < frames.length && !current) throw new Error('Media unavailable')
+      next = frames[i + 1] ? loadFrame(frames[i + 1], signal).catch(() => null) : Promise.resolve(null)
+      const video = current instanceof HTMLVideoElement ? current : null
+      const frame = scene.addFrame()
+      const date = frames[i]?.date ?? ''
+      draw(frame, current, date, lines, 0)
+      const pullTime = scene.pullTime(i)
+      const pulling = audio.currentTime
+      while (true) {
+        signal.throwIfAborted()
+        if (writer.state !== 'recording') throw new EncodingFailure()
+        const elapsed = Math.min(pullTime, audio.currentTime - pulling)
+        scene.paint(i, elapsed)
+        progress((i + .4 * elapsed / pullTime) / (frames.length + 1))
+        if (elapsed >= pullTime) break
+        await new Promise(resolve => setTimeout(resolve, 33))
+      }
+      if (video) {
+        const pause = () => video.pause()
+        signal.addEventListener('abort', pause)
+        try { await video.play() } finally { signal.removeEventListener('abort', pause) }
+      }
+      const duration = video ? video.duration : current ? 3 : 5
+      const start = audio.currentTime
+      if (!current) {
+        volume.gain.setValueAtTime(.6, start + 3)
+        volume.gain.linearRampToValueAtTime(0, start + 5)
+      }
+      let lastTime = -1
+      let lastAdvance = performance.now()
+      while (true) {
+        signal.throwIfAborted()
+        if (writer.state !== 'recording') throw new EncodingFailure()
+        if (video?.error) throw new Error('Recording interrupted')
+        const seconds = video ? video.currentTime : audio.currentTime - start
+        if (seconds > lastTime) {
+          lastTime = seconds
+          lastAdvance = performance.now()
+        } else if (performance.now() - lastAdvance > 15000) {
+          throw new Error('Playback stalled')
+        }
+        if (video || !current) draw(frame, current, date, lines, seconds)
+        scene.paint(i, pullTime)
+        progress((i + .4 + .6 * Math.min(seconds / duration, 1)) / (frames.length + 1))
+        if (video ? video.ended : seconds >= duration) break
+        await new Promise(resolve => setTimeout(resolve, video ? 40 : 66))
+      }
+    }
+    writer.stop()
+    await stopped
+    if (!chunks.length) throw new EncodingFailure()
+    return new Blob(chunks, { type: mimeType.split(';')[0] })
+  } finally {
+    if (current instanceof HTMLVideoElement) current.pause()
+    if (recorder?.state === 'recording') recorder.stop()
+    stream.getTracks().forEach(track => track.stop())
+    void audio.close()
+  }
+}
+
+class EncodingFailure extends Error {}
+
+export async function exportRoll(horizontal: boolean, frames: Frame[], lines: string[], music: string, signal: AbortSignal, progress: (p: number) => void) {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream || !window.AudioContext) {
+    throw new Error('Unsupported browser')
+  }
+  // Some browsers advertise MP4 even when the device cannot start its encoder.
+  for (const type of ['video/mp4', 'video/webm;codecs=vp8,opus']) {
+    if (!MediaRecorder.isTypeSupported(type)) continue
+    try {
+      return await recordRoll(type, horizontal, frames, lines, music, signal, progress)
+    } catch (error) {
+      signal.throwIfAborted()
+      if (!(error instanceof EncodingFailure)) throw error
+    }
+  }
+  throw new EncodingFailure()
+}

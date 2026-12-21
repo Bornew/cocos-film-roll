@@ -1,0 +1,52 @@
+@font-face { font-family: 'Lobster'; src: url('/fonts/lobster-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Oswald'; src: url('/fonts/oswald-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'DM Serif Display'; src: url('/fonts/dm-serif-display-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'DM Serif Display'; src: url('/fonts/dm-serif-display-latin-400-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Special Elite'; src: url('/fonts/special-elite-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+
+.roll-title { font-synthesis: none; }
+.roll-title[data-face="poster"] {
+  font-family: Oswald, sans-serif;
+  font-size: clamp(14px, 4.45vw, 21px);
+  letter-spacing: .015em;
+}
+.roll-title[data-face="poster"] span {
+  font: 400 1.3em/1 Lobster, cursive;
+  margin-right: .11em;
+}
+.roll-title[data-face="cinema"], .roll-title[data-face="cinema"] span {
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-weight: 400;
+  letter-spacing: .005em;
+}
+.roll-title[data-face="cinema"] { font-size: clamp(13px, 4vw, 20px); }
+.roll-title[data-face="cinema"] span { font-size: 1.17em; }
+.roll-title[data-face="typewriter"], .roll-title[data-face="typewriter"] span {
+  font: 400 clamp(13px, 4.1vw, 20px)/1.15 'Special Elite', monospace;
+  letter-spacing: -.025em;
+}
+.roll-title[data-face="typewriter"] { padding-top: .2em; }
+.type-samples {
+  --gutter: 22px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 490px;
+  margin: auto;
+  text-align: center;
+}
+.type-samples h1, .type-samples small {
+  font: 12px/1.5 var(--font-mono);
+  color: var(--color-muted);
+}
+.type-samples h1 { text-transform: uppercase; letter-spacing: .18em; padding: 26px 0; }
+.type-samples a { padding: 30px 0; border-top: 1px solid #ffe5bc26; }
+.type-samples a:hover { background: #ffe5bc08; }
+.type-samples small { display: block; margin-bottom: 14px; }
+.type-samples .roll-title { font-size: clamp(21px, 6.3vw, 29px); }
+.type-samples [data-face="cinema"], .type-samples [data-face="typewriter"] { font-size: clamp(18px, 5.5vw, 25px); }
+.type-samples [data-face="typewriter"] span { font-size: inherit; }
+
+.roll-hint { color: var(--color-rust); font: 400 13px/1.5 var(--font-mono); letter-spacing: .01em; }
+.film-stage header { letter-spacing: .085em; }

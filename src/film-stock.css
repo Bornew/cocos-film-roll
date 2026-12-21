@@ -1,0 +1,153 @@
+.film-end::after, .film-leader::before, .emulsion::after, .projection .silver-grain {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23n)' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
+  opacity: .14;
+}
+
+/* Keep the same print treatment when a Live Photo starts moving. */
+.film-media {
+  filter: contrast(.91) brightness(1.03) saturate(.88) sepia(.16);
+}
+.emulsion {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 49% 46%, transparent 49%, #30130438 105%),
+    linear-gradient(125deg, #ffb64c13, transparent 52%, #20443b10);
+}
+.emulsion::after { opacity: .18; }
+.film-stage { isolation: isolate; }
+.projection {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.film-stage .projection .silver-grain {
+  inset: -44px;
+  opacity: .215;
+  filter: contrast(3.4) brightness(.78);
+}
+.film-dust {
+  position: absolute;
+  inset: -40%;
+  background:
+    radial-gradient(ellipse 1.2px 2.2px at 12% 25%, #ffecd2, transparent) 0 0 / 231px 307px,
+    radial-gradient(circle at 72% 53%, #ffe9b9 0, transparent 1.7px) 0 0 / 179px 241px,
+    radial-gradient(ellipse 2.8px 1.4px at 36% 15%, #ffdbaa, transparent) 0 0 / 387px 443px;
+  opacity: 0;
+}
+.projection i {
+  position: absolute;
+  left: 0;
+  top: -12%;
+  height: 118%;
+  width: 1px;
+  opacity: 0;
+  background: linear-gradient(transparent, #ffedce 18%, #ffedce66 44%, transparent 53%, #fff2d2 71%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .projection .silver-grain { animation: gate-weave .83s steps(1) infinite; }
+  .film-dust { animation: dust-pass 1.67s steps(1) infinite; }
+  .projection i { animation: print-scratch 5.3s steps(1) infinite; }
+  .projection i:last-child { animation-duration: 8.7s; animation-delay: -4.9s; animation-direction: reverse; }
+}
+@keyframes gate-weave {
+  0% { transform: translate(0,0) }
+  10% { transform: translate(32px,-17px) }
+  20% { transform: translate(-14px,31px) }
+  30% { transform: translate(29px,22px) }
+  40% { transform: translate(-38px,-13px) }
+  50% { transform: translate(-9px,6px) }
+  60% { transform: translate(19px,-37px) }
+  70% { transform: translate(-21px,25px) }
+  80% { transform: translate(14px,8px) }
+  90% { transform: translate(-27px,-20px) }
+}
+@keyframes dust-pass {
+  0%, 34%, 72% { transform: translate(5%,12%); opacity: .31 }
+  8%, 40%, 63%, 88% { transform: translate(-9%,-4%); opacity: .16 }
+  21%, 55% { transform: translate(15%,-19%); opacity: .36 }
+  27%, 50%, 80% { transform: translate(-15%,17%); opacity: .48 }
+  93% { opacity: 0 }
+}
+@keyframes print-scratch {
+  0%, 14%, 36%, 67%, 88%, 100% { opacity: 0 }
+  2% { transform: translateX(13vw) rotate(.23deg); opacity: .32 }
+  5% { transform: translateX(13.2vw) rotate(.18deg); opacity: .14 }
+  9% { transform: translateX(13.1vw) translateY(7%); opacity: .23 }
+  26% { transform: translateX(78vw) translateY(-22%) rotate(-.3deg); opacity: .27 }
+  29% { transform: translateX(77.8vw) translateY(-18%) rotate(-.15deg); opacity: .13 }
+  52% { transform: translateX(6vw) rotate(.1deg); opacity: .14 }
+  56% { transform: translateX(6.2vw) rotate(.16deg); opacity: .34 }
+  61% { transform: translateX(6.1vw); opacity: .19 }
+  80% { transform: translateX(31vw) translateY(49%); opacity: .26 }
+  84% { transform: translateX(31.15vw) translateY(34%); opacity: .12 }
+}
+
+/* Closing intertitle on the dark tail of the film. */
+.film-end {
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  background: #201a17;
+  color: #f5e5ca;
+}
+.film-end::before {
+  content: '';
+  position: absolute;
+  inset: -15% -6%;
+  z-index: -2;
+  background: linear-gradient(94deg, #ed8139a6, #a2341477 5%, #9e37171a 10%, transparent 25%);
+}
+.film-end::after { z-index: -1; opacity: .26; filter: contrast(1.8); }
+.end-note {
+  width: 94%;
+  text-align: center;
+  text-wrap: balance;
+  font: 400 clamp(10px, 6.4cqw, 15px)/1.45 var(--font-mono);
+  font-synthesis: none;
+}
+.end-note span { display: block; opacity: 0; }
+.end-note span:last-child { margin-top: 3cqw; }
+.film-end[data-exposed=true] .end-note span { opacity: 1; }
+
+/* A mottled emulsion gradually fills in until every stroke is solid. */
+@property --ink-density {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .film-end[data-exposed=true] .end-note span {
+    --ink: rgb(0 0 0 / var(--ink-density, 1));
+    mask-image: linear-gradient(var(--ink), var(--ink)),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.065 .11' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 0 0 -1'/%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23n)' d='M0 0h160v100H0z'/%3E%3C/svg%3E");
+    animation: develop-print 2.5s linear .25s backwards;
+  }
+  .film-end[data-exposed=true] .end-note span:last-child {
+    animation-delay: .85s;
+    mask-position: 0 0, 43px 21px;
+  }
+}
+
+@keyframes develop-print {
+  0%   { opacity: 0;   --ink-density: 0;   filter: blur(3px); }
+  24%  { opacity: .34; --ink-density: .06; filter: blur(1.6px); }
+  55%  { opacity: .82; --ink-density: .38; filter: blur(.45px); }
+  82%  { opacity: .98; --ink-density: .86; filter: blur(.1px); }
+  100% { opacity: 1;   --ink-density: 1;   filter: blur(0); }
+}

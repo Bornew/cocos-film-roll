@@ -1,0 +1,119 @@
+.film-stage header { container-type: inline-size; }
+.soundtrack {
+  --disc: 48px;
+  position: relative;
+  z-index: 50;
+  justify-self: start;
+}
+.vinyl-key {
+  z-index: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--disc);
+  height: var(--disc);
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 140ms ease-out, filter 140ms ease-out;
+}
+.vinyl-key:active { transform: scale(.94); }
+.vinyl-key:focus-visible { outline: 2px solid var(--color-rust); }
+.vinyl {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #eeb958cc;
+  background:
+    repeating-radial-gradient(circle, transparent 0 1.25px, #f6ede322 1.5px 1.9px, transparent 2px),
+    repeating-conic-gradient(from -60deg, #090909 0deg, #514f4c 25deg, #181819 49deg, #050505 93deg, #292728 133deg, #090909 180deg);
+  box-shadow: inset 0 0 0 1px #090909;
+}
+.vinyl-label {
+  width: 51%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #ce8851;
+  animation: vinyl-spin 7s linear infinite paused;
+}
+.vinyl::after {
+  content: '';
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #100e0d;
+  box-shadow: 0 0 0 .5px #fae7bd99;
+}
+.vinyl-key[data-playing="true"] .vinyl-label { animation-play-state: running; }
+@keyframes vinyl-spin { to { transform: rotate(360deg); } }
+@media (hover: hover) { .vinyl-key:hover { filter: brightness(1.17); } }
+@media (prefers-reduced-motion: reduce) { .vinyl-label { animation: none; } }
+@media (min-width: 768px) and (pointer: fine) {
+  .soundtrack { --disc: 56px; }
+}
+@media (orientation: landscape) and (any-pointer: coarse), (orientation: landscape) and (max-height: 540px) {
+  .soundtrack { --disc: 44px; }
+  .vinyl { width: 42px; }
+}
+.music-panel {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--disc);
+  height: var(--disc);
+  border-radius: 999px;
+  background: #26221e;
+  box-shadow: inset 0 0 0 1px #947655;
+  color: #ffebc7;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  visibility: hidden;
+  transition: width 320ms cubic-bezier(.22,.8,.25,1), visibility 0s 320ms;
+}
+.soundtrack[data-open=true] .music-panel {
+  width: min(224px, 100cqw);
+  visibility: visible;
+  transition-delay: 0s;
+}
+.music-panel > div {
+  position: absolute;
+  left: calc(var(--disc) + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 90ms;
+}
+.soundtrack[data-open=true] .music-panel > div {
+  opacity: 1;
+  transition: opacity 160ms 110ms;
+}
+.track-title { font: 400 21px/1.05 Lobster, cursive; }
+.track-credit { font-size: 11px; line-height: 15px; color: #dcc1a1; }
+.track-toggle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: var(--disc);
+  height: var(--disc);
+  border-radius: 50%;
+  background: #f2bc52;
+  border: 4px solid #26221e;
+  color: #281d10;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 120ms ease-out;
+}
+.track-toggle svg { width: 20px; }
+.track-toggle:focus-visible { outline-offset: -4px; }
+.track-toggle:active { transform: scale(.93); }
+@container (max-width: 720px) {
+  .soundtrack ~ h1 { transition: opacity 140ms 170ms; }
+  .soundtrack[data-open=true] ~ h1 { opacity: 0; transition-delay: 0s; }
+}

@@ -1,0 +1,130 @@
+@import 'tailwindcss';
+
+@font-face { font-family: 'Barlow Condensed:SemiBold'; src: url('https://static.figma.com/font/BarlowCondensed-SemiBold_2') format('woff2'); font-style: normal; font-weight: 600; font-display: swap; }
+@font-face { font-family: 'DM Mono:Regular'; src: url('https://static.figma.com/font/DMMono-Regular_1') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Digital Numbers:Regular'; src: url('https://static.figma.com/font/DigitalNumbers-Regular_1') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Fraunces:SemiBold Italic'; src: url('https://static.figma.com/font/Fraunces-Italic_SOFT_WONK_opsz_wght__1') format('woff2'); font-style: italic; font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Inter:Regular'; src: url('https://static.figma.com/font/Inter_1') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Noto Sans Math:Regular'; src: url('https://static.figma.com/font/NotoSansMath-Regular_1') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Noto Sans Symbols2:Regular'; src: url('https://static.figma.com/font/NotoSansSymbols2-Regular_5') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Noto Sans Symbols:Regular'; src: url('https://static.figma.com/font/NotoSansSymbols-VF_2') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Noto Sans:Regular'; src: url('https://static.figma.com/font/NotoSans-VF_3') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
+
+@theme {
+  --color-paper: #f8f4e9;
+  --color-ink: #24211b;
+  --color-muted: #c4b9aa;
+  --color-rust: #e3bd91;
+  --color-gold: #efb83d;
+  --color-line: #49433e;
+  --font-sans: 'Inter:Regular', Inter, sans-serif;
+  --font-mono: 'DM Mono:Regular', 'DM Mono', monospace;
+  --font-date: 'Digital Numbers:Regular', 'DM Mono:Regular', monospace;
+  --font-display: 'Barlow Condensed:SemiBold', 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --font-editorial: 'Fraunces:SemiBold Italic', Fraunces, Georgia, serif;
+  --font-leader-symbols: 'DM Mono:Regular', 'Noto Sans Math:Regular', 'Noto Sans Symbols2:Regular', 'Noto Sans Symbols:Regular', 'Noto Sans:Regular', monospace;
+  --animate-hint-return: hint-return 240ms backwards;
+  --animate-pull-demo: pull-demo 2800ms 650ms infinite both;
+  --animate-level: level 850ms ease-in-out infinite alternate;
+}
+
+@keyframes level {
+  0%, 70% { transform: scaleY(.4); }
+  35% { transform: scaleY(1); }
+  100% { transform: scaleY(.8); }
+}
+
+@keyframes hint-return {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pull-demo {
+  0% { transform: translate(var(--film-x), var(--film-y)); animation-timing-function: cubic-bezier(.2,.7,.35,1); }
+  13% { transform: translate(var(--film-x), var(--film-y)) translate(var(--demo-x), var(--demo-y)); animation-timing-function: cubic-bezier(.55,.05,.9,.6); }
+  22% { transform: translate(var(--film-x), var(--film-y)) translate(calc(var(--demo-x) * -.15), calc(var(--demo-y) * -.15)); animation-timing-function: ease-out; }
+  28% { transform: translate(var(--film-x), var(--film-y)) translate(calc(var(--demo-x) * .08), calc(var(--demo-y) * .08)); }
+  33%, 100% { transform: translate(var(--film-x), var(--film-y)); }
+}
+
+.film-stage {
+  padding-top: env(safe-area-inset-top, 0px);
+  --bottom-inset: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--bottom-inset);
+  padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+}
+
+/* Embedded phone previews can report zero insets even with a device frame. */
+@media (orientation: portrait) and (max-width: 540px) and (min-height: 740px) {
+  .film-stage {
+    padding-top: max(56px, env(safe-area-inset-top, 0px));
+    --bottom-inset: max(18px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 2/1) {
+  .film-stage {
+    padding-inline: max(56px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+}
+
+.film-leader {
+  background: #0d0d0c;
+  container-type: inline-size;
+}
+.leader-print {
+  display: flex;
+  align-items: center;
+  gap: 4cqi;
+  width: auto;
+  inline-size: 100%;
+  color: #f6bb58;
+  white-space: nowrap;
+  font: 400 clamp(10px, 4.2cqi, 13px)/1 var(--font-mono);
+  letter-spacing: .035em;
+  font-variant-numeric: tabular-nums;
+}
+.leader-print::before, .leader-print::after {
+  content: '';
+  flex: 1;
+  block-size: 8px;
+  background: repeating-linear-gradient(to bottom, currentColor 0 1.5px, transparent 1.5px 3.25px);
+}
+@media (orientation: landscape) and (any-pointer: coarse), (orientation: landscape) and (max-height: 540px) {
+  .leader-print::before, .leader-print::after {
+    background: repeating-linear-gradient(to right, currentColor 0 1.5px, transparent 1.5px 3.25px);
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    color-scheme: dark;
+    background: radial-gradient(ellipse at 50% 43%, #282320 0%, #211e1c 34%, #151413 72%, #0c0c0d 100%) #0c0c0d;
+    color: var(--color-paper);
+  }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.film-stage section[data-rotating] * {
+  transition-property: none !important;
+}

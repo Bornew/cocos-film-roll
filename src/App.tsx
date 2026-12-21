@@ -1,0 +1,723 @@
+import { createFilmSound } from './filmSound'
+import { msPerFrame } from './filmScene'
+import { exportRoll } from './exportRoll'
+import './film-stock.css'
+import './titles.css'
+import './vinyl.css'
+import imported from './film.json'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react'
+import canister from './assets/coco-2026.png?inline'
+
+const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
+type FilmFrame = { date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string }
+const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
+const film: FilmFrame[] = imported.length ? (imported as FilmFrame[]).map(item => ({
+  ...item,
+  still: item.still && import.meta.env.BASE_URL + item.still,
+  motion: item.motion && import.meta.env.BASE_URL + item.motion,
+})) : [
+  { date: '2026-01-04', month: 'JAN', day: '04', kind: 'Photo', still: sample ? `${assetPathPrefix}/a4d79b300b85372a.png` : undefined },
+  { date: '2026-02-14', month: 'FEB', day: '14', kind: 'Video' },
+  { date: '2026-03-22', month: 'MAR', day: '22', kind: 'Photo' },
+  { date: '2026-04-11', month: 'APR', day: '11', kind: 'Photo' },
+  { date: '2026-05-09', month: 'MAY', day: '09', kind: 'Video' },
+  { date: '2026-06-21', month: 'JUN', day: '21', kind: 'Photo' },
+]
+type Gesture = {
+  pointer: number | null
+  origin: number
+  initial: number
+  value: number
+  start: number
+  canister: boolean
+  dragging: boolean
+}
+const holdDelay = 300
+const endingPreview = new URLSearchParams(location.search).get('ending')
+const closingLines = ['That’s the end of 2026.', 'Wishing you another year full of optimism.']
+const lastFrame = film.length + 1
+const clampFrame = (value: number) => Math.max(0, Math.min(lastFrame, value))
+
+function DownloadRoll({ horizontal }: { horizontal: boolean }) {
+  const task = useRef<AbortController | null>(null)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [message, setMessage] = useState('')
+  useEffect(() => () => task.current?.abort(), [])
+  useEffect(() => {
+    if (!message) return
+    const timer = window.setTimeout(() => setMessage(''), 3600)
+    return () => window.clearTimeout(timer)
+  }, [message])
+
+  async function download() {
+    if (task.current) {
+      task.current.abort()
+      return
+    }
+    const frames = film.filter(frame => frame.still || frame.motion)
+    if (!frames.length) {
+      setMessage('Add photos or videos to export your roll.')
+      return
+    }
+    const controller = new AbortController()
+    task.current = controller
+    setProgress(0)
+    setMessage('Making your film. Keep this tab open.')
+    const stop = () => { if (document.hidden) controller.abort() }
+    document.addEventListener('visibilitychange', stop)
+    try {
+      const video = await exportRoll(horizontal, frames, closingLines, assetPathPrefix + '/soft-focus.mp3',
+        controller.signal, p => setProgress(Math.floor(p * 100)))
+      controller.signal.throwIfAborted()
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(video)
+      link.download = 'Cocos-2026-Film-Roll.' + (video.type === 'video/mp4' ? 'mp4' : 'webm')
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+      setMessage('')
+    } catch (error) {
+      if (!controller.signal.aborted) console.error(error)
+      setMessage(controller.signal.aborted ? 'Export canceled.' : 'Export failed. Check your media or try another browser.')
+    } finally {
+      document.removeEventListener('visibilitychange', stop)
+      task.current = null
+      setProgress(null)
+    }
+  }
+
+  const label = progress === null ? 'Download film roll' : `Cancel export (${progress}%)`
+  return <div className="relative z-40 justify-self-end">
+    <button type="button" onClick={download} title={label} aria-label={label}
+      className="grid size-11 cursor-pointer place-items-center rounded-full text-rust transition hover:text-gold active:scale-90">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        {progress === null ? <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /> : <>
+          <circle cx="12" cy="12" r="10" opacity=".25" />
+          <circle cx="12" cy="12" r="10" pathLength="100" strokeDasharray={`${progress} 100`} transform="rotate(-90 12 12)" />
+          <rect x="9" y="9" width="6" height="6" fill="currentColor" stroke="none" rx=".75" />
+        </>}
+      </svg>
+    </button>
+    {message && <span role="status" className="absolute top-full right-0 w-56 rounded bg-ink px-3 py-2 text-xs text-paper normal-case tracking-normal">{message}</span>}
+  </div>
+}
+
+function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | null> }) {
+  const audio = useRef<HTMLAudioElement>(null)
+  const autoStart = useRef(true)
+  const [expanded, setExpanded] = useState(false)
+  const player = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!expanded) return
+    const root = player.current!
+    let idleTimer: number
+    function resetIdleTimer() {
+      window.clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(() => {
+        if (root.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true })
+        setExpanded(false)
+      }, 3000)
+    }
+    resetIdleTimer()
+    root.addEventListener('pointerdown', resetIdleTimer)
+    root.addEventListener('click', resetIdleTimer)
+    root.addEventListener('keydown', resetIdleTimer)
+    function dismiss(event: Event) {
+      if (!player.current?.contains(event.target as Node)) setExpanded(false)
+    }
+    function escape(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setExpanded(false)
+      trigger.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      window.clearTimeout(idleTimer)
+      root.removeEventListener('pointerdown', resetIdleTimer)
+      root.removeEventListener('click', resetIdleTimer)
+      root.removeEventListener('keydown', resetIdleTimer)
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [expanded])
+  const [playing, setPlaying] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+
+  useEffect(() => {
+    const track = audio.current
+    const button = pullButton.current
+    if (!track || !button) return
+    track.volume = 0.6
+
+    function tryStart() {
+      if (!autoStart.current || !track?.paused) return
+      void track.play().catch(error => {
+        // A blocked autoplay request is not a missing or broken audio file.
+        if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') setUnavailable(true)
+      })
+    }
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.key === ' ' || event.key === 'Enter') tryStart()
+    }
+
+    tryStart()
+    // Some touch browsers only grant audio playback on release.
+    button.addEventListener('pointerdown', tryStart)
+    button.addEventListener('pointerup', tryStart)
+    button.addEventListener('keydown', onKey)
+    return () => {
+      button.removeEventListener('pointerdown', tryStart)
+      button.removeEventListener('pointerup', tryStart)
+      button.removeEventListener('keydown', onKey)
+    }
+  }, [pullButton])
+
+  async function toggle() {
+    const track = audio.current
+    if (!track) return
+    autoStart.current = false
+    if (!track.paused) {
+      track.pause()
+      return
+    }
+    try {
+      setUnavailable(false)
+      await track.play()
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setUnavailable(true)
+    }
+  }
+
+  const label = playing ? 'Pause Soft Focus' : 'Play Soft Focus'
+  return <div className="soundtrack" ref={player} data-open={expanded}>
+    <audio ref={audio} src={`${assetPathPrefix}/soft-focus.mp3`} loop preload="auto"
+      onPlaying={() => { autoStart.current = false; setUnavailable(false); setPlaying(true) }}
+      onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
+      onError={() => { setPlaying(false); setUnavailable(true) }} />
+    <button type="button" className="vinyl-key" ref={trigger} data-playing={playing}
+      onClick={() => setExpanded(open => !open)} aria-expanded={expanded} aria-controls="music-panel"
+      title="Soundtrack" aria-label="Soundtrack">
+      <span className="vinyl" aria-hidden="true">
+        <img className="vinyl-label" src={`${assetPathPrefix}/soft-focus.svg`} alt="" draggable={false} />
+      </span>
+    </button>
+    <div id="music-panel" className="music-panel" role="group" aria-label="Music controls" aria-hidden={!expanded}>
+      <div>
+        <p className="track-title">Soft Focus</p>
+        <p className="track-credit" role="status">{unavailable ? 'Tap play to retry' : 'Original Score'}</p>
+      </div>
+      <button type="button" className="track-toggle" disabled={!expanded} onClick={toggle} aria-label={label} title={label}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+          <path d={playing ? 'M5 4h5v16H5zm9 0h5v16h-5z' : 'M6 3v18l15-9z'} />
+        </svg>
+      </button>
+    </div>
+  </div>
+}
+
+function PosterMarks() {
+  return <svg aria-hidden="true" viewBox="0 0 720 360" fill="none"
+    className="pointer-events-none absolute inset-0 size-full overflow-visible text-rust">
+    <g stroke="currentColor" opacity=".24">
+      <ellipse cx="360" cy="180" rx="326" ry="144" transform="rotate(-10 360 180)" />
+      <ellipse cx="360" cy="180" rx="299" ry="113" transform="rotate(-10 360 180)" strokeDasharray="3 6" />
+      <path d="M41 77H19V55m660 228h22v22M709 73h-22m11-11v22M4 285h22m-11-11v22" />
+    </g>
+    <g fill="currentColor">
+      <path d="m609 53 4 9 9 4-9 4-4 9-4-9-9-4 9-4zm-489 198 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" opacity=".62" />
+      <circle cx="102" cy="235" r="2" opacity=".5" /><circle cx="636" cy="54" r="2" opacity=".5" />
+    </g>
+  </svg>
+}
+
+function Perforations({ horizontal }: { horizontal: boolean }) {
+  return <span aria-hidden="true" className={`pointer-events-none absolute inset-0 flex justify-between ${horizontal ? 'flex-col' : ''}`}>
+    {[0, 1].map((edge) => <span key={edge} className={`flex justify-between overflow-hidden ${horizontal ? 'px-1.5 py-[5px]' : 'flex-col px-[5px] py-1.5'}`}>
+      {Array.from({ length: horizontal ? 7 : 16 }, (_, i) => <i key={i} className={`${horizontal ? 'h-[7px] w-[9%]' : 'h-[3.8%] w-[7px]'} block shrink-0 rounded-[1.5px] bg-paper`} />)}
+    </span>)}
+  </span>
+}
+
+function Frame({ item, horizontal, visible }: {
+  item: FilmFrame; horizontal: boolean; visible: boolean
+}) {
+  const { still, motion } = item
+  const video = useRef<HTMLVideoElement>(null)
+  const [failedStill, setFailedStill] = useState<string>()
+  const [failedMotion, setFailedMotion] = useState<string>()
+  const [playing, setPlaying] = useState(false)
+  const canShowStill = Boolean(still && failedStill !== still)
+  const canShowMotion = Boolean(motion && failedMotion !== motion)
+
+  useEffect(() => {
+    const player = video.current
+    if (!player || !canShowMotion || !visible || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      player?.pause()
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio >= 0.65 && !document.hidden) {
+        player.muted = true
+        void player.play().catch(() => {})
+      } else {
+        player.pause()
+      }
+    }, { threshold: 0.65 })
+    const pauseIfHidden = () => { if (document.hidden) player.pause() }
+    observer.observe(player)
+    document.addEventListener('visibilitychange', pauseIfHidden)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', pauseIfHidden)
+      player.pause()
+    }
+  }, [motion, canShowMotion, visible])
+
+  const photo = item.kind === 'Photo'
+  const icon = horizontal ? (photo ? '40bede88d3ad6202.svg' : 'f38914ad0b2b71d3.svg') : (photo ? 'dc3e654807857c1a.svg' : '53181925c0c9a9c1.svg')
+  return <figure aria-hidden={!visible} className={`relative m-0 shrink-0 ${horizontal ? 'h-full w-(--pitch) px-1 py-[17px]' : 'h-(--pitch) w-full px-[18px] py-1'}`}>
+    <Perforations horizontal={horizontal} />
+    <div className={`relative grid size-full place-items-center overflow-hidden ${canShowStill || canShowMotion ? 'bg-[#211e1b]' : 'bg-[#ded5c4]'}`}>
+      {canShowStill && <img key={still} src={still} alt={item.date ? `${item.month} ${item.day} memory` : 'Memory'} className="film-media absolute inset-0 size-full object-cover" draggable={false} onError={() => setFailedStill(still)} />}
+      {canShowMotion && <video key={motion} ref={video} src={motion} muted loop playsInline preload={visible ? 'metadata' : 'none'}
+        aria-label={still ? 'Live Photo motion' : 'Memory video'}
+        className={`film-media absolute inset-0 size-full object-cover ${canShowStill && !playing ? 'opacity-0' : ''}`}
+        onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
+        onError={() => { setPlaying(false); setFailedMotion(motion) }} />}
+      {(canShowStill || canShowMotion) && <div aria-hidden="true" className="emulsion" />}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,#1f170fcc_0_23px,transparent_48px)]" />
+      {!canShowStill && !canShowMotion && <span className={`relative flex max-w-[95%] items-center gap-1.5 rounded-sm border border-dashed border-[#8a7c66] bg-[#ded5c4] px-2.5 text-center font-mono leading-tight uppercase text-[#534838] ${horizontal ? 'flex-col gap-1 text-center -translate-y-2.5 py-1 text-[9px]' : '-translate-y-2 py-1.5 text-xs'}`}>
+        <img src={`${assetPathPrefix}/${icon}`} alt="" className="shrink-0" />{failedStill || failedMotion ? 'Media unavailable' : `${item.kind} placeholder`}
+      </span>}
+      {canShowMotion && <span className="absolute top-1.5 left-1.5 rounded-sm bg-ink px-1.5 py-0.5 font-mono text-xs uppercase text-paper">{still ? 'Live' : 'Video'}</span>}
+      {canShowStill && failedMotion === motion && motion && <span className="absolute top-1.5 left-1.5 rounded-sm bg-ink px-1.5 py-0.5 font-mono text-xs text-paper">Motion unavailable</span>}
+      {item.date && <time dateTime={item.date} aria-label={`${item.month} ${item.day}, ${item.date.slice(0, 4)}`}
+        className={`absolute right-2 bottom-[5px] whitespace-nowrap font-mono tracking-[.5px] text-[#ffca37] [text-shadow:0_0_3px_#ff61048f,0_1px_1.4px_#331200cc] ${horizontal ? 'text-[13px] leading-[18px]' : 'text-xs leading-4'}`}>
+        {item.date.slice(2).replaceAll('-', ' ')}
+      </time>}
+    </div>
+  </figure>
+}
+
+const titleFace = new URLSearchParams(location.search).get('type') || 'poster'
+const typeOptions = [
+  ['poster', 'Lobster + Oswald'],
+  ['cinema', 'DM Serif Display'],
+  ['typewriter', 'Special Elite'],
+  ['original', 'Fraunces + Barlow Condensed'],
+]
+
+function RollTitle({ face, horizontal = false }: { face: string; horizontal?: boolean }) {
+  return <span data-face={face} className={`roll-title block whitespace-nowrap font-display font-semibold leading-none tracking-[.025em] text-gold uppercase ${horizontal ? 'text-lg' : 'text-xl sm:text-2xl'}`}>
+    <span className="font-editorial text-[.88em] tracking-normal normal-case italic">Coco’s</span> 2026 Film Roll
+  </span>
+}
+
+function Projection() {
+  return <div className="projection" aria-hidden="true">
+    <div className="silver-grain" />
+    <div className="film-dust" />
+    <i /><i />
+  </div>
+}
+
+export default function App() {
+  if (titleFace !== 'compare') return <FilmRoll />
+  return <main className="film-stage type-samples">
+    <Projection />
+    <h1>2026 · Title studies</h1>
+    {typeOptions.map(([face, label], index) =>
+      <a key={face} href={`?type=${face}`}>
+        <small>0{index + 1}　{label}</small>
+        <RollTitle face={face} />
+      </a>)}
+  </main>
+}
+
+const landscapeQuery = '(orientation: landscape) and (any-pointer: coarse), (orientation: landscape) and (max-height: 540px)'
+
+const rewindMs = 1120
+const rewindStopMs = 180
+
+function FilmRoll() {
+  const [horizontal, setHorizontal] = useState(() => window.matchMedia(landscapeQuery).matches)
+  const stage = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = stage.current!
+    // A change of axis is a layout change, not a film advance.
+    element.dataset.rotating = 'true'
+    element.style.setProperty('--stage-width', element.clientWidth + 'px')
+    element.style.setProperty('--stage-height', element.clientHeight + 'px')
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { delete element.dataset.rotating })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [horizontal])
+  useEffect(() => {
+    const element = stage.current!
+    const observer = new ResizeObserver(([entry]) => {
+      element.style.setProperty('--stage-width', entry.contentRect.width + 'px')
+      element.style.setProperty('--stage-height', entry.contentRect.height + 'px')
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const [pitch, setPitch] = useState(176)
+  // Measure progress in frames so rotating the phone preserves the selected memory.
+  const [position, setPosition] = useState(
+    endingPreview === 'mono' || endingPreview === 'serif' ? lastFrame : 0
+  )
+  const [held, setHeld] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [rewindPhase, setRewindPhase] = useState<'idle' | 'winding' | 'returned'>('idle')
+  const rewinding = rewindPhase === 'winding'
+  const returned = rewindPhase === 'returned'
+  const gesture = useRef<Gesture | null>(null)
+  const animation = useRef(0)
+  const rewind = useRef(0)
+  const filmSound = useRef<ReturnType<typeof createFilmSound> | null>(null)
+  const rewindSound = useRef<HTMLAudioElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
+  const pullButton = useRef<HTMLButtonElement>(null)
+  const opening = useRef<HTMLDivElement>(null)
+  const active = position > 0 || rewinding || dragging
+  const shown = Math.ceil(position)
+
+  useEffect(() => {
+    const frame = strip.current?.querySelector('figure')
+    if (!frame) return
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry.borderBoxSize[0]
+      setPitch(horizontal ? box.inlineSize : box.blockSize)
+    })
+    observer.observe(frame)
+    return () => observer.disconnect()
+  }, [horizontal])
+
+  function settle(target: number) {
+    cancelAnimationFrame(animation.current)
+    window.clearTimeout(rewind.current)
+    gesture.current = null
+    setHeld(false)
+    setDragging(false)
+    const next = clampFrame(Math.round(target))
+    setPosition(next)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const winding = next === 0 && !reduced
+    if (next === 0) filmSound.current?.stop()
+    else filmSound.current?.settle(reduced || next === target ? 0 : 160)
+    setRewindPhase(winding ? 'winding' : 'idle')
+    if (winding) rewind.current = window.setTimeout(() => setRewindPhase('returned'), rewindMs + rewindStopMs)
+  }
+
+  function rewindRoll() {
+    if (gesture.current?.dragging || rewinding) return
+    settle(0)
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      box.current?.animate([
+        { transform: 'translateY(0) scale(1)' },
+        { transform: 'translateY(3px) scale(.975)', offset: .28 },
+        { transform: 'translateY(0) scale(1)' },
+      ], { duration: 260, easing: 'ease-out' })
+    }
+    const sound = rewindSound.current
+    if (sound) {
+      sound.currentTime = 0
+      void sound.play().catch(() => {})
+    }
+  }
+
+  function end(allowTap = false) {
+    const current = gesture.current
+    if (!current) return
+    const tap = allowTap && !current.dragging && performance.now() < current.start
+    if (tap && current.canister && current.initial > 0) rewindRoll()
+    else if (tap && current.pointer === null) settle(current.initial >= lastFrame ? 0 : current.initial + 1)
+    else if (current.value === 0 && current.initial === 0 && !current.dragging) {
+      cancelAnimationFrame(animation.current)
+      gesture.current = null
+      setHeld(false)
+    } else settle(current.value)
+  }
+
+  useEffect(() => {
+    const query = window.matchMedia(landscapeQuery)
+    const stop = () => {
+      end()
+      filmSound.current?.stop()
+    }
+    const sync = () => {
+      stop()
+      setHorizontal(query.matches)
+    }
+    sync()
+    query.addEventListener('change', sync)
+    window.addEventListener('blur', stop)
+    return () => {
+      query.removeEventListener('change', sync)
+      window.removeEventListener('blur', stop)
+      filmSound.current?.dispose()
+      filmSound.current = null
+      cancelAnimationFrame(animation.current)
+      window.clearTimeout(rewind.current)
+    }
+  }, [])
+
+  function begin(pointer: number | null, origin: number) {
+    if (gesture.current) return
+    try {
+      filmSound.current ??= createFilmSound()
+      filmSound.current.begin()
+    } catch {
+      // Keep the roll usable when the browser blocks Web Audio.
+    }
+    const aperture = opening.current!.getBoundingClientRect()
+    const bounds = strip.current!.getBoundingClientRect()
+    const edge = horizontal ? aperture.left : aperture.top
+    const extent = (horizontal ? bounds.right : bounds.bottom) - edge
+    const initial = active ? clampFrame((extent - 32) / pitch) : 0
+    const current: Gesture = {
+      pointer, origin, initial, value: initial, canister: pointer !== null && origin < edge,
+      start: performance.now() + holdDelay, dragging: false,
+    }
+    gesture.current = current
+    window.clearTimeout(rewind.current)
+    rewindSound.current?.pause()
+    setRewindPhase('idle')
+    setHeld(true)
+    setPosition(initial)
+    const tick = (now: number) => {
+      if (gesture.current !== current || current.dragging) return
+      const elapsed = now - current.start
+      if (elapsed >= 0) {
+        // Continuous transport while pressed. Only settle() rounds to a frame.
+        advance(current, initial + elapsed / msPerFrame)
+      }
+      if (current.value < lastFrame) animation.current = requestAnimationFrame(tick)
+    }
+    animation.current = requestAnimationFrame(tick)
+  }
+
+  function advance(current: Gesture, target: number) {
+    const value = clampFrame(target)
+    filmSound.current?.move(value - current.value)
+    current.value = value
+    setPosition(value)
+  }
+
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const current = gesture.current
+    if (!current || current.pointer !== event.pointerId) return
+    const axis = horizontal ? event.clientX : event.clientY
+    const delta = axis - current.origin
+    if (!current.dragging && Math.abs(delta) < 6) return
+    if (!current.dragging) setDragging(true)
+    current.dragging = true
+    cancelAnimationFrame(animation.current)
+    advance(current, current.value + delta / pitch)
+    current.origin = axis
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault()
+      if (!event.repeat) begin(null, 0)
+      return
+    }
+    const keys: Record<string, number> = {
+      Escape: 0, Home: 0, End: lastFrame, ArrowRight: position + 1,
+      ArrowDown: position + 1, ArrowLeft: position - 1, ArrowUp: position - 1,
+    }
+    if (Object.hasOwn(keys, event.key)) {
+      event.preventDefault()
+      settle(keys[event.key])
+    }
+  }
+
+  const exposed = position >= film.length + .88
+  const [developed, setDeveloped] = useState(false)
+  const [cueReady, setCueReady] = useState(false)
+  useEffect(() => {
+    if (!exposed) {
+      setDeveloped(false)
+      return
+    }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const skipAnimation = () => { if (reduced.matches) setDeveloped(true) }
+    skipAnimation()
+    reduced.addEventListener('change', skipAnimation)
+    return () => reduced.removeEventListener('change', skipAnimation)
+  }, [exposed])
+
+  useEffect(() => {
+    if (!developed) {
+      setCueReady(false)
+      return
+    }
+    const timer = window.setTimeout(() => setCueReady(true), 1000)
+    return () => window.clearTimeout(timer)
+  }, [developed])
+
+  const pausedFrame = !held && !dragging && !rewinding && position > 0 && position < lastFrame ? position : 0
+  const [pauseCue, setPauseCue] = useState<'hidden' | 'hold' | 'rewind'>('hidden')
+  useEffect(() => {
+    setPauseCue('hidden')
+    if (!pausedFrame) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const fade = reduced ? 0 : 600
+    const snapMs = reduced ? 0 : 400
+    const idleMs = 1500
+    let timer = window.setTimeout(() => show('hold'), snapMs + idleMs)
+    function show(cue: 'hold' | 'rewind') {
+      setPauseCue(cue)
+      timer = window.setTimeout(() => {
+        setPauseCue('hidden')
+        timer = window.setTimeout(() => show(cue === 'hold' ? 'rewind' : 'hold'), fade)
+      }, 5000 + fade)
+    }
+    return () => window.clearTimeout(timer)
+  }, [pausedFrame])
+
+  const showHold = pausedFrame > 0 && pauseCue === 'hold'
+  const showReset = pausedFrame > 0 ? pauseCue === 'rewind' : position === lastFrame && cueReady && !rewinding
+  const hintPlacement = {
+    left: '50%',
+    top: horizontal ? 'calc(var(--track) - var(--camera) * .47 - 40px)' : '-9px',
+    transform: 'translateX(-50%)',
+  }
+  const status = rewinding ? 'Rewinding' : held ? 'Release to pause'
+    : position === lastFrame ? closingLines.join(' ') : position ? `Frame ${position} of ${film.length}` : ''
+
+  return (
+    <main className={`film-stage mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col overflow-x-clip ${horizontal ? '[--gutter:12px] sm:[--gutter:16px] lg:[--gutter:24px]' : '[--gutter:16px] sm:[--gutter:40px] lg:[--gutter:64px]'}`}>
+      <Projection />
+      <header className={`grid grid-cols-[1fr_auto_1fr] items-center font-mono text-xs uppercase tracking-[.13em] text-muted ${horizontal ? 'min-h-11' : 'min-h-[58px] sm:min-h-16'}`}>
+        <Soundtrack pullButton={pullButton} />
+        <h1 id="page-title"><RollTitle face={titleFace} horizontal={horizontal} /></h1>
+        <DownloadRoll horizontal={horizontal} />
+      </header>
+
+      <section ref={stage} aria-labelledby="page-title" className={`relative isolate flex-1 ${horizontal ? 'min-h-[218px]' : 'min-h-[calc(var(--hero-camera)*.61+132px)]'}`}
+        style={{
+          '--hero-camera': 'min(92vw, 72dvh, 516px)',
+          '--landing-center': 'max(calc(var(--device-depth) / 2 + 12px), calc(50% - 26px - min(5dvh, 44px)))',
+          '--landing-slot': 'calc(var(--landing-center) + var(--device-depth) / 2)',
+          // The 486×296 cutout has a 376px-wide exit along its lower edge.
+          '--camera': horizontal || active ? 'calc(var(--frame-width) * 486 / 376)' : 'var(--hero-camera)',
+          '--device-depth': 'calc(var(--camera) * 296 / 486)',
+          '--slot': horizontal ? (active ? 'var(--device-depth)' : 'calc(50% + var(--device-depth) / 2)') : (active ? 'calc(36px + var(--device-depth))' : 'var(--landing-slot)'),
+          '--track': horizontal ? 'calc(50% + 9px - var(--camera) * .03)' : '50%',
+          // Reserve room along the pull axis for the canister, one frame and the leader.
+          '--frame-width': horizontal
+            ? 'min(292px, calc((var(--stage-height, 60dvh) - 68px) * 376 / 486), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
+            : 'min(334px, 72vw, calc((var(--stage-height, 60dvh) - 52px) / (296 / 376 + 2 / 3)))',
+          '--strip': 'calc(var(--camera) * 376 / 486)',
+          // Remove the sprocket margins before applying the same landscape 3:2 crop on either axis.
+          '--pitch': horizontal
+            ? 'calc((var(--frame-width) - 34px) * 3 / 2 + 8px)'
+            : 'calc((var(--frame-width) - 36px) * 2 / 3 + 8px)',
+          '--cue-delay': returned ? 'calc(var(--travel-time) + 800ms)' : undefined,
+          '--travel-time': returned ? '720ms' : '400ms',
+          '--travel-ease': returned ? 'cubic-bezier(.42,0,.22,1)' : 'cubic-bezier(.22,.8,.25,1)',
+          '--pull': `calc(32px + var(--pitch) * ${position})`,
+          '--film-x': horizontal ? 'calc(-100% + var(--pull))' : '0px',
+          '--film-y': horizontal ? '0px' : 'calc(-100% + var(--pull))',
+          '--demo-x': horizontal ? '16px' : '0px',
+          '--demo-y': horizontal ? '0px' : '16px',
+        } as CSSProperties}>
+        {!horizontal && <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-(--landing-center) -translate-y-1/2 transition-opacity duration-300 ${active ? 'opacity-0' : 'opacity-70'}`}>
+          <div className="relative mx-auto aspect-[2/1] w-[min(100%,830px)]"><PosterMarks /></div>
+        </div>}
+
+        <audio ref={rewindSound} src={`${assetPathPrefix}/rewind-accelerating.wav`} preload="auto" />
+        <div className="pointer-events-none absolute z-40 grid h-11 w-max place-items-center whitespace-nowrap font-mono" style={hintPlacement}>
+          {pausedFrame > 0 && <span aria-hidden={!showHold}
+            className={`col-start-1 row-start-1 roll-hint transition-opacity duration-[600ms] ease-in-out ${showHold ? 'opacity-100' : 'opacity-0'}`}>
+            Pull or hold to reveal more
+          </span>}
+          <button type="button" disabled={!showReset} onClick={rewindRoll}
+            className={`col-start-1 row-start-1 flex h-11 items-center justify-center gap-1.5 roll-hint transition-opacity enabled:pointer-events-auto enabled:cursor-pointer disabled:opacity-0 ${pausedFrame ? 'duration-[600ms] ease-in-out' : 'duration-500 disabled:duration-150'}`}>
+            <svg aria-hidden="true" className={horizontal ? '' : 'rotate-90'} width={pausedFrame ? 14 : 20} height={pausedFrame ? 11 : 15} viewBox="0 0 24 18" fill="currentColor">
+              <path d="M11.5 2.6a.75.75 0 0 0-1.16-.63L.95 8.37a.76.76 0 0 0 0 1.26l9.39 6.4a.75.75 0 0 0 1.16-.63z"/>
+              <path d="M23 2.6a.75.75 0 0 0-1.16-.63l-9.39 6.4a.76.76 0 0 0 0 1.26l9.39 6.4A.75.75 0 0 0 23 15.4z"/>
+            </svg>
+            {pausedFrame ? 'Or tap the canister to rewind' : 'Tap the canister to rewind'}
+          </button>
+        </div>
+
+        <div ref={box} className={`pointer-events-none absolute z-20 transition-[top,left,width,height] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'top-[calc(var(--track)+var(--camera)*.03)] left-[calc(var(--slot)-var(--device-depth)+1px)] h-(--camera) w-(--device-depth) -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth)+1px)] left-[calc(50%-var(--camera)*.03)] h-(--device-depth) w-(--camera) -translate-x-1/2'}`}>
+          <img alt="Yellow ISO 200 canister labeled 35mm Film for Coco’s 2026" src={canister} width={486} height={296} draggable={false}
+            className={`absolute top-1/2 left-1/2 h-auto max-w-none drop-shadow-[0_12px_15px_#0005] -translate-1/2 ${horizontal ? 'w-(--camera) -rotate-90' : 'w-full'}`} />
+        </div>
+
+        <div ref={opening} className={`absolute overflow-hidden transition-[top,left] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'inset-y-0 right-[calc(50%_-_50vw)] left-(--slot)' : 'inset-x-0 top-(--slot) -bottom-(--bottom-inset)'}`}>
+          <div ref={strip}
+            className={`absolute flex bg-[#303031] shadow-[0_3px_8px_#0005] ${!active && !held ? 'motion-safe:animate-pull-demo' : ''} ${held || returned ? 'transition-[width] duration-[var(--travel-time)] ease-[var(--travel-ease)]' : 'transition-[width,transform] ease-[cubic-bezier(.22,.8,.25,1)]'} ${horizontal ? 'top-(--track) left-0 h-(--strip) -translate-y-1/2 rounded-r-lg' : 'top-0 left-1/2 w-(--strip) -translate-x-1/2 flex-col rounded-b-lg'}`}
+            style={{ transform: 'translate(var(--film-x), var(--film-y))',
+              animationDelay: returned ? 'var(--cue-delay)' : undefined,
+              transitionDuration: rewinding ? `400ms,${rewindMs}ms` : 'var(--travel-time)',
+              transitionTimingFunction: rewinding ? 'ease-out, cubic-bezier(.333,.06,.667,.393)'
+                : held || returned ? undefined : 'cubic-bezier(.22,.8,.25,1), cubic-bezier(.30,.35,.22,1.38)' }}>
+            <figure aria-hidden={position <= film.length} className={`relative m-0 shrink-0 ${horizontal ? 'h-full w-(--pitch) px-1 py-[17px]' : 'h-(--pitch) w-full px-[18px] py-1'}`}>
+              <Perforations horizontal={horizontal} />
+              <div className="film-end" data-exposed={exposed}
+                onAnimationEnd={event => {
+                  if (exposed && event.animationName === 'develop-print' && event.target === event.currentTarget.querySelector('.end-note span:last-child')) {
+                    setDeveloped(true)
+                  }
+                }}>
+                <p className="end-note">{closingLines.map(line => <span key={line}>{line} </span>)}</p>
+              </div>
+            </figure>
+            {[...film].reverse().map((item, i) => <Frame key={JSON.stringify(item)} item={item} horizontal={horizontal} visible={i >= film.length - shown} />)}
+            <div aria-hidden="true" className={`film-leader relative flex shrink-0 items-center justify-center rounded-[inherit] ${horizontal ? 'h-full w-8 [writing-mode:vertical-rl]' : 'h-8 w-full'}`}>
+              <span className="leader-print">{horizontal ? '2026 Memories' : 'Coco’s 2026 Memories'}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+          <button ref={pullButton} type="button" aria-label={horizontal ? 'Pull right or press and hold to reveal frames' : 'Pull down or press and hold to reveal frames'} aria-describedby="pull-instructions"
+            className={`pointer-events-auto absolute cursor-grab touch-none select-none rounded-md outline-rust transition-[left,top] duration-[var(--travel-time)] ease-[var(--travel-ease)] active:cursor-grabbing ${horizontal ? 'top-(--track) left-[calc(var(--slot)-var(--device-depth))] h-[max(var(--strip),var(--camera))] w-[min(calc(100%_-_var(--slot)_+_var(--device-depth)),calc(var(--device-depth)_+_max(56px,var(--pull))))] -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth))] left-1/2 h-[calc(var(--device-depth)_+_max(56px,var(--pull)))] w-(--camera) -translate-x-1/2'} focus-visible:outline-offset-[-3px]`}
+            onPointerDown={(event) => {
+              if (event.button !== 0 || gesture.current) return
+              event.currentTarget.setPointerCapture(event.pointerId)
+              begin(event.pointerId, horizontal ? event.clientX : event.clientY)
+            }}
+            onPointerMove={move}
+            onPointerUp={(event) => { if (gesture.current?.pointer === event.pointerId) end(true) }}
+            onPointerCancel={(event) => { if (gesture.current?.pointer === event.pointerId) end() }}
+            onLostPointerCapture={(event) => { if (gesture.current?.pointer === event.pointerId) end() }}
+            onContextMenu={(event) => event.preventDefault()}
+            onKeyDown={onKeyDown}
+            onKeyUp={(event) => {
+              if (event.key === ' ' || event.key === 'Enter') {
+                event.preventDefault()
+                end(true)
+              }
+            }}
+            onBlur={() => { if (gesture.current?.pointer === null) end() }}
+            onClick={(event) => { if (event.detail === 0 && !gesture.current) settle(position === lastFrame ? 0 : position + 1) }}
+          />
+        </div>
+
+        <div id="pull-instructions" style={{ animationDelay: returned ? 'var(--cue-delay)' : undefined }}
+          className={`pointer-events-none absolute z-30 flex items-center gap-1.5 text-rust ${horizontal ? 'top-(--track) right-0 left-[calc(var(--slot)+56px)] -translate-y-1/2' : 'top-[calc(var(--slot)+59px)] left-1/2 w-max max-w-full -translate-x-1/2'} ${active ? 'sr-only' : returned ? 'animate-hint-return' : ''}`}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${horizontal ? '-rotate-90' : ''}`}><path d="M8 2v11m-4-4 4 4 4-4" /></svg>
+          <p className="roll-hint font-mono leading-5 text-balance">Pull {horizontal ? 'right' : 'down'} or hold to reveal 2026<span className="sr-only">. Release to pause, pull back to rewind, or tap the canister to rewind the entire roll. Use arrows to step and Escape to rewind.</span></p>
+        </div>
+      </section>
+
+      <p className="sr-only" role="status">{status}</p>
+    </main>
+  )
+}
