@@ -93,9 +93,13 @@ function DownloadRoll({ horizontal }: { horizontal: boolean }) {
   return <div className="relative z-40 justify-self-end">
     <button type="button" onClick={download} title={label} aria-label={label}
       className="grid size-11 cursor-pointer place-items-center rounded-full text-rust transition hover:text-gold active:scale-90">
-      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      <svg aria-hidden="true" width={progress === null ? 32 : 24} height={progress === null ? 32 : 24} viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        {progress === null ? <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /> : <>
+        {progress === null ? <g>
+          <path d="M12 5v10m-4-4 4 4 4-4" strokeWidth="1.5" />
+          <path fill="currentColor" fillRule="evenodd" stroke="none"
+            d="M5 17h14v3H5z M6.5 18H8v1H6.5z M9.5 18H11v1H9.5z M13 18h1.5v1H13z M16 18h1.5v1H16z" />
+        </g> : <>
           <circle cx="12" cy="12" r="10" opacity=".25" />
           <circle cx="12" cy="12" r="10" pathLength="100" strokeDasharray={`${progress} 100`} transform="rotate(-90 12 12)" />
           <rect x="9" y="9" width="6" height="6" fill="currentColor" stroke="none" rx=".75" />
@@ -591,23 +595,34 @@ function FilmRoll() {
 
   const showHold = pausedFrame > 0 && pauseCue === 'hold'
   const showReset = pausedFrame > 0 ? pauseCue === 'rewind' : atEnd && cueReady
-  const hintPlacement = {
-    left: '50%',
-    top: horizontal ? 'calc(var(--track) - var(--camera) * .47 - 31px)' : '-9px',
-    transform: 'translateX(-50%)',
-  }
+  const hints = (
+    <div className={`pointer-events-none absolute z-40 grid h-11 place-items-center whitespace-nowrap font-mono ${horizontal ? 'film-strip-hints' : '-top-[9px] left-1/2 w-max -translate-x-1/2'}`}>
+      {pausedFrame > 0 && <span aria-hidden={!showHold}
+        className={`col-start-1 row-start-1 roll-hint transition-opacity duration-[600ms] ease-in-out ${showHold ? 'opacity-100' : 'opacity-0'}`}>
+        Pull or hold to reveal more
+      </span>}
+      <button type="button" disabled={!showReset} onClick={rewindRoll}
+        className={`col-start-1 row-start-1 flex h-11 items-center justify-center gap-1.5 roll-hint transition-opacity enabled:pointer-events-auto enabled:cursor-pointer disabled:opacity-0 ${pausedFrame ? 'duration-[600ms] ease-in-out' : 'duration-500 disabled:duration-150'}`}>
+        <svg aria-hidden="true" className={horizontal ? '' : 'rotate-90'} width={pausedFrame ? 14 : 20} height={pausedFrame ? 11 : 15} viewBox="0 0 24 18" fill="currentColor">
+          <path d="M11.5 2.6a.75.75 0 0 0-1.16-.63L.95 8.37a.76.76 0 0 0 0 1.26l9.39 6.4a.75.75 0 0 0 1.16-.63z"/>
+          <path d="M23 2.6a.75.75 0 0 0-1.16-.63l-9.39 6.4a.76.76 0 0 0 0 1.26l9.39 6.4A.75.75 0 0 0 23 15.4z"/>
+        </svg>
+        {pausedFrame ? 'Or tap the canister to rewind' : 'Tap the canister to rewind'}
+      </button>
+    </div>
+  )
   const status = rewinding ? 'Rewinding' : held ? 'Release to pause'
     : position === lastFrame ? closingLines.join(' ') : position ? `Frame ${position} of ${film.length}` : ''
 
   return (
-    <main className={`film-stage mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col overflow-x-clip ${horizontal ? '[--gutter:12px] sm:[--gutter:16px] lg:[--gutter:24px]' : '[--gutter:16px] sm:[--gutter:40px] lg:[--gutter:64px]'}`}>
+    <main className={`film-stage mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col overflow-x-clip ${horizontal ? 'film-stage-wide [--gutter:24px]' : '[--gutter:16px] sm:[--gutter:40px] lg:[--gutter:64px]'}`}>
       <Projection />
       <header data-transport={held || rewinding}
         style={{
           '--record-angle': `${position * 120}deg`,
           '--record-travel': held ? 'none' : rewinding ? `rotate ${rewindMs}ms ${rewindEase}` : `rotate 400ms ${snapEase}`,
         } as CSSProperties}
-        className={`grid grid-cols-[1fr_auto_1fr] items-center font-mono text-xs uppercase tracking-[.13em] text-muted ${horizontal ? 'min-h-11' : 'min-h-[58px] sm:min-h-16'}`}>
+        className={`grid items-center font-mono text-xs uppercase tracking-[.13em] text-muted ${horizontal ? 'roll-header-wide' : 'grid-cols-[1fr_auto_1fr] min-h-[58px] sm:min-h-16'}`}>
         <Soundtrack pullButton={pullButton} />
         <h1 id="page-title"><RollTitle face={titleFace} horizontal={horizontal} /></h1>
         <DownloadRoll horizontal={horizontal} />
@@ -616,7 +631,7 @@ function FilmRoll() {
       <section ref={stage} onContextMenu={event => event.preventDefault()}
         onDragStart={event => event.preventDefault()} aria-labelledby="page-title" className={`relative isolate flex-1 ${horizontal ? 'min-h-[218px]' : 'min-h-[calc(var(--hero-camera)*.61+132px)]'}`}
         style={{
-          '--roll-scale': horizontal ? 1.03 : 1.02,
+          '--roll-scale': horizontal ? 1.08 : 1.02,
           '--hero-camera': 'calc(min(84vw, 72dvh, 516px) * var(--roll-scale))',
           '--landing-center': 'max(calc(var(--device-depth) / 2 + 12px), calc(50% - 26px - min(5dvh, 44px)))',
           '--landing-slot': 'calc(var(--landing-center) + var(--device-depth) / 2)',
@@ -624,10 +639,10 @@ function FilmRoll() {
           '--camera': horizontal || active ? 'calc(var(--frame-width) * 486 / 376)' : 'var(--hero-camera)',
           '--device-depth': 'calc(var(--camera) * 296 / 486)',
           '--slot': horizontal ? (active ? 'var(--device-depth)' : 'calc(50% + var(--device-depth) / 2)') : (active ? 'calc(36px + var(--device-depth))' : 'var(--landing-slot)'),
-          '--track': horizontal ? 'calc(50% + 9px - var(--camera) * .03)' : '50%',
+          '--track': horizontal ? 'calc(50% - var(--camera) * .03)' : '50%',
           // Reserve room along the pull axis for the canister, one frame and the leader.
           '--frame-width': horizontal
-            ? 'min(calc(min(310px, (var(--stage-height, 60dvh) - 68px) * 1.06 * 376 / 486) * var(--roll-scale)), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
+            ? 'min(calc(310px * var(--roll-scale)), calc((var(--stage-height, 60dvh) - 20px) * 376 / 486), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
             : 'min(calc(min(334px, 66.24vw) * var(--roll-scale)), calc((var(--stage-height, 60dvh) - 52px) / (296 / 376 + 2 / 3)))',
           '--strip': 'calc(var(--camera) * 376 / 486)',
           // Remove the sprocket margins before applying the same landscape 3:2 crop on either axis.
@@ -648,27 +663,14 @@ function FilmRoll() {
         </div>}
 
         <audio ref={rewindSound} src={`${assetPathPrefix}/rewind-accelerating.wav`} preload="auto" />
-        <div className="pointer-events-none absolute z-40 grid h-11 w-max place-items-center whitespace-nowrap font-mono" style={hintPlacement}>
-          {pausedFrame > 0 && <span aria-hidden={!showHold}
-            className={`col-start-1 row-start-1 roll-hint transition-opacity duration-[600ms] ease-in-out ${showHold ? 'opacity-100' : 'opacity-0'}`}>
-            Pull or hold to reveal more
-          </span>}
-          <button type="button" disabled={!showReset} onClick={rewindRoll}
-            className={`col-start-1 row-start-1 flex h-11 items-center justify-center gap-1.5 roll-hint transition-opacity enabled:pointer-events-auto enabled:cursor-pointer disabled:opacity-0 ${pausedFrame ? 'duration-[600ms] ease-in-out' : 'duration-500 disabled:duration-150'}`}>
-            <svg aria-hidden="true" className={horizontal ? '' : 'rotate-90'} width={pausedFrame ? 14 : 20} height={pausedFrame ? 11 : 15} viewBox="0 0 24 18" fill="currentColor">
-              <path d="M11.5 2.6a.75.75 0 0 0-1.16-.63L.95 8.37a.76.76 0 0 0 0 1.26l9.39 6.4a.75.75 0 0 0 1.16-.63z"/>
-              <path d="M23 2.6a.75.75 0 0 0-1.16-.63l-9.39 6.4a.76.76 0 0 0 0 1.26l9.39 6.4A.75.75 0 0 0 23 15.4z"/>
-            </svg>
-            {pausedFrame ? 'Or tap the canister to rewind' : 'Tap the canister to rewind'}
-          </button>
-        </div>
+        {hints}
 
         <div ref={box} className={`pointer-events-none absolute z-20 transition-[top,left,width,height] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'top-[calc(var(--track)+var(--camera)*.03)] left-[calc(var(--slot)-var(--device-depth)+1px)] h-(--camera) w-(--device-depth) -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth)+1px)] left-[calc(50%-var(--camera)*.03)] h-(--device-depth) w-(--camera) -translate-x-1/2'}`}>
           <img alt="Yellow ISO 200 canister labeled 35mm Film for Coco’s 2026" src={canister} width={486} height={296} draggable={false}
             className={`absolute top-1/2 left-1/2 h-auto max-w-none drop-shadow-[0_12px_15px_#0005] -translate-1/2 ${horizontal ? 'w-(--camera) -rotate-90' : 'w-full'}`} />
         </div>
 
-        <div ref={opening} className={`absolute overflow-hidden transition-[top,left] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'inset-y-0 right-[calc(50%_-_50vw)] left-(--slot)' : 'inset-x-0 top-(--slot) -bottom-(--bottom-inset)'}`}>
+        <div ref={opening} className={`absolute overflow-hidden transition-[top,left] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'inset-y-0 right-[calc(-1*var(--film-bleed))] left-(--slot)' : 'inset-x-0 top-(--slot) -bottom-(--bottom-inset)'}`}>
           <div ref={strip}
             className={`absolute flex bg-[#303031] shadow-[0_3px_8px_#0005] ${!active && !held ? 'motion-safe:animate-pull-demo' : ''} ${held || returned ? 'transition-[width] duration-[var(--travel-time)] ease-[var(--travel-ease)]' : 'transition-[width,transform] ease-[cubic-bezier(.22,.8,.25,1)]'} ${horizontal ? 'top-(--track) left-0 h-(--strip) -translate-y-1/2 rounded-r-lg' : 'top-0 left-1/2 w-(--strip) -translate-x-1/2 flex-col rounded-b-lg'}`}
             style={{ transform: 'translate(var(--film-x), var(--film-y))',

@@ -72,10 +72,12 @@
   }
 }
 
-@media (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 2/1) {
-  .film-stage {
-    padding-inline: max(56px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-  }
+.film-stage-wide {
+  --right-inset: max(24px, env(safe-area-inset-right, 0px));
+  --film-bleed: calc(var(--right-inset) + max(0px, 50vw - 800px));
+  --left-inset: max(24px, env(safe-area-inset-left, 0px));
+  padding-left: var(--left-inset);
+  padding-right: var(--right-inset);
 }
 
 .film-leader {

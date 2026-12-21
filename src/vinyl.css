@@ -65,8 +65,18 @@
   .soundtrack { --disc: 56px; }
 }
 @media (orientation: landscape) and (any-pointer: coarse), (orientation: landscape) and (max-height: 540px) {
-  .soundtrack { --disc: 44px; }
-  .vinyl { width: 42px; }
+  .roll-header-wide {
+    min-height: 54px;
+    grid-template-columns: auto auto 1fr;
+    column-gap: 12px;
+  }
+  .roll-header-wide .soundtrack { --disc: 50px; }
+  .roll-header-wide h1 { transition: opacity 140ms 170ms; }
+  .roll-header-wide .soundtrack[data-open=true] ~ h1 { opacity: 0; transition-delay: 0s; }
+  .roll-header-wide .roll-title[data-face="poster"] { font-size: 18.9px; }
+  @container (max-width: 620px) {
+    .roll-header-wide .roll-title[data-face="poster"] { font-size: 16.2px; }
+  }
 }
 .music-panel {
   position: absolute;

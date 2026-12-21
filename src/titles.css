@@ -50,3 +50,14 @@
 
 .roll-hint { color: var(--color-rust); font: 400 13px/1.5 var(--font-mono); letter-spacing: .01em; }
 .film-stage header { letter-spacing: .085em; }
+
+/* Offset asymmetric gutters so the cue stays on the viewport centerline. */
+.film-strip-hints {
+  left: calc(-1 * var(--left-inset));
+  right: calc(-1 * var(--right-inset));
+  top: calc(var(--track) - var(--strip) / 2 - 44px);
+}
+.film-strip-hints .roll-hint { padding-top: 10px; }
+@media (max-height: 350px) {
+  .film-strip-hints .roll-hint { font-size: 11px; }
+}
