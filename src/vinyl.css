@@ -85,7 +85,7 @@
   transition: width 320ms cubic-bezier(.22,.8,.25,1), visibility 0s 320ms;
 }
 .soundtrack[data-open=true] .music-panel {
-  width: min(224px, 100cqw);
+  width: min(calc(2 * var(--disc) + 140px), 100cqw);
   visibility: visible;
   transition-delay: 0s;
 }

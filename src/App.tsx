@@ -10,7 +10,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'reac
 import canister from './assets/coco-2026.png?inline'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
-const soundtrackUrl = `${assetPathPrefix}/jazz-brunch.mp3`
+const soundtrackUrl = `${assetPathPrefix}/lady-marie.mp3`
 type FilmFrame = { date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string }
 const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
 const film: FilmFrame[] = imported.length ? (imported as FilmFrame[]).map(item => ({
@@ -196,7 +196,7 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     }
   }
 
-  const label = playing ? 'Pause Jazz Brunch' : 'Play Jazz Brunch'
+  const label = playing ? 'Pause Lady Marie' : 'Play Lady Marie'
   return <div className="soundtrack" ref={player} data-open={expanded}>
     <audio ref={audio} src={soundtrackUrl} loop preload="auto"
       onPlaying={() => { autoStart.current = false; setUnavailable(false); setPlaying(true) }}
@@ -211,9 +211,9 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     </button>
     <div id="music-panel" className="music-panel" role="group" aria-label="Music controls" aria-hidden={!expanded}>
       <div>
-        <p className="track-title">Jazz Brunch</p>
+        <p className="track-title">Lady Marie</p>
         <p className="track-credit" role="status">{unavailable ? 'Tap play to retry' :
-          <a href={`${import.meta.env.BASE_URL}music.html`} target="_blank" rel="noopener" title="Music credits · CC BY 4.0" tabIndex={expanded ? 0 : -1}>Kevin MacLeod</a>}</p>
+          <a href={`${import.meta.env.BASE_URL}music.html`} target="_blank" rel="noopener" title="Music credits · CC BY-NC 4.0" tabIndex={expanded ? 0 : -1}>Blue Dot Sessions</a>}</p>
       </div>
       <button type="button" className="track-toggle" disabled={!expanded} onClick={toggle} aria-label={label} title={label}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
