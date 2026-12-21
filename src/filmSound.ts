@@ -12,8 +12,8 @@ function clickBuffer(ctx: AudioContext, lock: boolean) {
       samples[i] += level * (attack + .6 * body + .38 * metal)
     }
   }
-  strike(0, lock ? 930 : 680, lock ? .105 : .24)
-  strike(lock ? .014 : .035, lock ? 420 : 1380, lock ? .08 : .15)
+  strike(0, lock ? 930 : 680, lock ? .17 : .29)
+  strike(lock ? .014 : .035, lock ? 420 : 1380, lock ? .13 : .18)
   return buffer
 }
 
@@ -31,6 +31,8 @@ export function createFilmSound() {
   const level = ctx.createGain()
   level.gain.value = 0
   filter.connect(level).connect(ctx.destination)
+  const silence = ctx.createBuffer(1, 1, ctx.sampleRate)
+  let primed = false
   let friction: AudioBufferSourceNode | undefined
   let pendingMove: { delta: number; holes: number } | undefined
   let pendingLock = 0
@@ -38,7 +40,6 @@ export function createFilmSound() {
   let velocity = 0
 
   function click(buffer: AudioBuffer) {
-    if (ctx.state !== 'running') return
     const source = ctx.createBufferSource()
     source.buffer = buffer
     source.connect(ctx.destination)
@@ -61,6 +62,14 @@ export function createFilmSound() {
       stop()
       velocity = 0
       lastMove = performance.now()
+      this.unlock()
+    },
+    unlock() {
+      // Start a source inside the gesture, before the 300 ms hold delay.
+      if (!primed || ctx.state !== 'running') {
+        click(silence)
+        primed = true
+      }
       if (ctx.state !== 'running') {
         // Replay the first movement if the audio device was still waking up.
         void ctx.resume().then(() => {
@@ -96,13 +105,15 @@ export function createFilmSound() {
       const ripple = 1 + .24 * (1 - speed) * Math.cos(holes * 2 * Math.PI)
       filter.frequency.setTargetAtTime(900 + speed * 1450, now, .012)
       level.gain.cancelScheduledValues(now)
-      level.gain.setTargetAtTime(.032 * Math.sqrt(speed) * ripple, now, .007)
-      level.gain.setTargetAtTime(0, now + .022, .008)
+      level.gain.setTargetAtTime(.048 * Math.sqrt(speed) * ripple, now, .007)
+      level.gain.setTargetAtTime(0, now + .027, .012)
     },
     settle(delay: number) {
-      const moved = Boolean(friction)
+      const moved = Boolean(friction || pendingMove)
       stop()
-      if (moved) pendingLock = window.setTimeout(() => click(lock), delay)
+      if (moved) pendingLock = window.setTimeout(() => {
+        if (ctx.state === 'running') click(lock)
+      }, delay)
     },
     stop,
     dispose() {

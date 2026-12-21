@@ -693,12 +693,18 @@ function FilmRoll() {
             className={`pointer-events-auto absolute cursor-grab touch-none select-none rounded-md outline-rust transition-[left,top] duration-[var(--travel-time)] ease-[var(--travel-ease)] active:cursor-grabbing ${horizontal ? 'top-(--track) left-[calc(var(--slot)-var(--device-depth))] h-[max(var(--strip),var(--camera))] w-[min(calc(100%_-_var(--slot)_+_var(--device-depth)),calc(var(--device-depth)_+_max(56px,var(--pull))))] -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth))] left-1/2 h-[calc(var(--device-depth)_+_max(56px,var(--pull)))] w-(--camera) -translate-x-1/2'} focus-visible:outline-offset-[-3px]`}
             onPointerDown={(event) => {
               if (event.button !== 0 || gesture.current) return
-              event.preventDefault()
               event.currentTarget.setPointerCapture(event.pointerId)
               begin(event.pointerId, horizontal ? event.clientX : event.clientY)
             }}
             onPointerMove={move}
-            onPointerUp={(event) => { if (gesture.current?.pointer === event.pointerId) end(true) }}
+            onTouchStart={() => filmSound.current?.unlock()}
+            onTouchEnd={() => filmSound.current?.unlock()}
+            onPointerUp={(event) => {
+              if (gesture.current?.pointer !== event.pointerId) return
+              // Some mobile browsers only grant audio activation on release.
+              filmSound.current?.unlock()
+              end(true)
+            }}
             onPointerCancel={(event) => { if (gesture.current?.pointer === event.pointerId) end() }}
             onLostPointerCapture={(event) => { if (gesture.current?.pointer === event.pointerId) end() }}
             onKeyDown={onKeyDown}
