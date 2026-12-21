@@ -10,7 +10,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'reac
 import canister from './assets/coco-2026.png?inline'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
-const soundtrackUrl = `${assetPathPrefix}/bossa-antigua.mp3`
+const soundtrackUrl = `${assetPathPrefix}/jazz-brunch-rain.mp3`
 type FilmFrame = { date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string }
 const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
 const film: FilmFrame[] = imported.length ? (imported as FilmFrame[]).map(item => ({
@@ -196,7 +196,7 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     }
   }
 
-  const label = playing ? 'Pause Bossa Antigua' : 'Play Bossa Antigua'
+  const label = playing ? 'Pause Jazz Brunch' : 'Play Jazz Brunch'
   return <div className="soundtrack" ref={player} data-open={expanded}>
     <audio ref={audio} src={soundtrackUrl} loop preload="auto"
       onPlaying={() => { autoStart.current = false; setUnavailable(false); setPlaying(true) }}
@@ -211,7 +211,7 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     </button>
     <div id="music-panel" className="music-panel" role="group" aria-label="Music controls" aria-hidden={!expanded}>
       <div>
-        <p className="track-title">Bossa Antigua</p>
+        <p className="track-title">Jazz Brunch</p>
         <p className="track-credit" role="status">{unavailable ? 'Tap play to retry' :
           <a href={`${import.meta.env.BASE_URL}music.html`} target="_blank" rel="noopener" title="Music credits · CC BY 4.0" tabIndex={expanded ? 0 : -1}>Kevin MacLeod</a>}</p>
       </div>
@@ -579,11 +579,12 @@ function FilmRoll() {
     const idleMs = 1500
     let timer = window.setTimeout(() => show('hold'), snapMs + idleMs)
     function show(cue: 'hold' | 'rewind') {
+      const dwellMs = cue === 'rewind' ? 1600 : 5000
       setPauseCue(cue)
       timer = window.setTimeout(() => {
         setPauseCue('hidden')
         timer = window.setTimeout(() => show(cue === 'hold' ? 'rewind' : 'hold'), fade)
-      }, 5000 + fade)
+      }, dwellMs + fade)
     }
     return () => window.clearTimeout(timer)
   }, [pausedFrame])

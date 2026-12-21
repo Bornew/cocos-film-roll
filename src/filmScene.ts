@@ -93,7 +93,7 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
       ctx.fillStyle = '#e3bd91'
       ctx.textAlign = 'center'
       ctx.font = '10px monospace'
-      ctx.fillText('Bossa Antigua · Kevin MacLeod · incompetech.com', width / 2, 55)
+      ctx.fillText('Jazz Brunch · Kevin MacLeod · incompetech.com', width / 2, 55)
       ctx.fillText('Edited · creativecommons.org/licenses/by/4.0/', width / 2, 68)
       ctx.restore()
     }
