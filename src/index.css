@@ -72,6 +72,13 @@
   }
 }
 
+@media (orientation: portrait) and (max-width: 540px) {
+  .film-stage > section {
+    /* Keep the existing left edge. The last 2% of the artwork is transparent. */
+    --extra-width: clamp(0px, (50vw - var(--base-camera) * .45 - 28px) / .98, 8vw);
+  }
+}
+
 .film-stage-wide {
   --right-inset: max(24px, env(safe-area-inset-right, 0px));
   --film-bleed: calc(var(--right-inset) + max(0px, 50vw - 800px));

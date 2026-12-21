@@ -636,10 +636,11 @@ function FilmRoll() {
           '--landing-center': 'max(calc(var(--device-depth) / 2 + 12px), calc(50% - 26px - min(5dvh, 44px)))',
           '--landing-slot': 'calc(var(--landing-center) + var(--device-depth) / 2)',
           // The 486×296 cutout has a 376px-wide exit along its lower edge.
-          '--camera': horizontal || active ? 'calc(var(--frame-width) * 486 / 376)' : 'var(--hero-camera)',
+          '--base-camera': horizontal || active ? 'calc(var(--frame-width) * 486 / 376)' : 'var(--hero-camera)',
+          '--camera': 'calc(var(--base-camera) + var(--extra-width, 0px))',
           '--device-depth': 'calc(var(--camera) * 296 / 486)',
           '--slot': horizontal ? (active ? 'var(--device-depth)' : 'calc(50% + var(--device-depth) / 2)') : (active ? 'calc(36px + var(--device-depth))' : 'var(--landing-slot)'),
-          '--track': horizontal ? 'calc(50% - var(--camera) * .03)' : '50%',
+          '--track': horizontal ? 'calc(50% - var(--camera) * .03)' : 'calc(50% + var(--extra-width, 0px) * .53)',
           // Reserve room along the pull axis for the canister, one frame and the leader.
           '--frame-width': horizontal
             ? 'min(calc(310px * var(--roll-scale)), calc((var(--stage-height, 60dvh) - 20px) * 376 / 486), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
@@ -648,7 +649,7 @@ function FilmRoll() {
           // Remove the sprocket margins before applying the same landscape 3:2 crop on either axis.
           '--pitch': horizontal
             ? 'calc((var(--frame-width) - 34px) * 3 / 2 + 8px)'
-            : 'calc((var(--frame-width) - 36px) * 2 / 3 + 8px)',
+            : 'calc((var(--strip) - 36px) * 2 / 3 + 8px)',
           '--cue-delay': returned ? 'calc(var(--travel-time) + 800ms)' : undefined,
           '--travel-time': returned ? '720ms' : '400ms',
           '--travel-ease': returned ? 'cubic-bezier(.42,0,.22,1)' : 'cubic-bezier(.22,.8,.25,1)',
@@ -665,14 +666,14 @@ function FilmRoll() {
         <audio ref={rewindSound} src={`${assetPathPrefix}/rewind-accelerating.wav`} preload="auto" />
         {hints}
 
-        <div ref={box} className={`pointer-events-none absolute z-20 transition-[top,left,width,height] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'top-[calc(var(--track)+var(--camera)*.03)] left-[calc(var(--slot)-var(--device-depth)+1px)] h-(--camera) w-(--device-depth) -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth)+1px)] left-[calc(50%-var(--camera)*.03)] h-(--device-depth) w-(--camera) -translate-x-1/2'}`}>
+        <div ref={box} className={`pointer-events-none absolute z-20 transition-[top,left,width,height] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'top-[calc(var(--track)+var(--camera)*.03)] left-[calc(var(--slot)-var(--device-depth)+1px)] h-(--camera) w-(--device-depth) -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth)+1px)] left-[calc(var(--track)-var(--camera)*.03)] h-(--device-depth) w-(--camera) -translate-x-1/2'}`}>
           <img alt="Yellow ISO 200 canister labeled 35mm Film for Coco’s 2026" src={canister} width={486} height={296} draggable={false}
             className={`absolute top-1/2 left-1/2 h-auto max-w-none drop-shadow-[0_12px_15px_#0005] -translate-1/2 ${horizontal ? 'w-(--camera) -rotate-90' : 'w-full'}`} />
         </div>
 
         <div ref={opening} className={`absolute overflow-hidden transition-[top,left] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'inset-y-0 right-[calc(-1*var(--film-bleed))] left-(--slot)' : 'inset-x-0 top-(--slot) -bottom-(--bottom-inset)'}`}>
           <div ref={strip}
-            className={`absolute flex bg-[#303031] shadow-[0_3px_8px_#0005] ${!active && !held ? 'motion-safe:animate-pull-demo' : ''} ${held || returned ? 'transition-[width] duration-[var(--travel-time)] ease-[var(--travel-ease)]' : 'transition-[width,transform] ease-[cubic-bezier(.22,.8,.25,1)]'} ${horizontal ? 'top-(--track) left-0 h-(--strip) -translate-y-1/2 rounded-r-lg' : 'top-0 left-1/2 w-(--strip) -translate-x-1/2 flex-col rounded-b-lg'}`}
+            className={`absolute flex bg-[#303031] shadow-[0_3px_8px_#0005] ${!active && !held ? 'motion-safe:animate-pull-demo' : ''} ${held || returned ? 'transition-[width,left] duration-[var(--travel-time)] ease-[var(--travel-ease)]' : 'transition-[width,transform,left] ease-[cubic-bezier(.22,.8,.25,1)]'} ${horizontal ? 'top-(--track) left-0 h-(--strip) -translate-y-1/2 rounded-r-lg' : 'top-0 left-(--track) w-(--strip) -translate-x-1/2 flex-col rounded-b-lg'}`}
             style={{ transform: 'translate(var(--film-x), var(--film-y))',
               animationDelay: returned ? 'var(--cue-delay)' : undefined,
               transitionDuration: rewinding ? `400ms,${rewindMs}ms` : 'var(--travel-time)',
@@ -693,7 +694,7 @@ function FilmRoll() {
 
         <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
           <button ref={pullButton} type="button" aria-label={horizontal ? 'Pull right or press and hold to reveal frames' : 'Pull down or press and hold to reveal frames'} aria-describedby="pull-instructions"
-            className={`pointer-events-auto absolute cursor-grab touch-none select-none rounded-md outline-rust transition-[left,top] duration-[var(--travel-time)] ease-[var(--travel-ease)] active:cursor-grabbing ${horizontal ? 'top-(--track) left-[calc(var(--slot)-var(--device-depth))] h-[max(var(--strip),var(--camera))] w-[min(calc(100%_-_var(--slot)_+_var(--device-depth)),calc(var(--device-depth)_+_max(56px,var(--pull))))] -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth))] left-1/2 h-[calc(var(--device-depth)_+_max(56px,var(--pull)))] w-(--camera) -translate-x-1/2'} focus-visible:outline-offset-[-3px]`}
+            className={`pointer-events-auto absolute cursor-grab touch-none select-none rounded-md outline-rust transition-[left,top] duration-[var(--travel-time)] ease-[var(--travel-ease)] active:cursor-grabbing ${horizontal ? 'top-(--track) left-[calc(var(--slot)-var(--device-depth))] h-[max(var(--strip),var(--camera))] w-[min(calc(100%_-_var(--slot)_+_var(--device-depth)),calc(var(--device-depth)_+_max(56px,var(--pull))))] -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth))] left-[calc(var(--track)-var(--camera)*.03)] h-[calc(var(--device-depth)_+_max(56px,var(--pull)))] w-(--camera) -translate-x-1/2'} focus-visible:outline-offset-[-3px]`}
             onPointerDown={(event) => {
               if (event.button !== 0 || gesture.current) return
               event.currentTarget.setPointerCapture(event.pointerId)
