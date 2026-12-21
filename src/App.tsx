@@ -616,7 +616,8 @@ function FilmRoll() {
       <section ref={stage} onContextMenu={event => event.preventDefault()}
         onDragStart={event => event.preventDefault()} aria-labelledby="page-title" className={`relative isolate flex-1 ${horizontal ? 'min-h-[218px]' : 'min-h-[calc(var(--hero-camera)*.61+132px)]'}`}
         style={{
-          '--hero-camera': 'min(84vw, 72dvh, 516px)',
+          '--roll-scale': horizontal ? 1.03 : 1.02,
+          '--hero-camera': 'calc(min(84vw, 72dvh, 516px) * var(--roll-scale))',
           '--landing-center': 'max(calc(var(--device-depth) / 2 + 12px), calc(50% - 26px - min(5dvh, 44px)))',
           '--landing-slot': 'calc(var(--landing-center) + var(--device-depth) / 2)',
           // The 486×296 cutout has a 376px-wide exit along its lower edge.
@@ -626,8 +627,8 @@ function FilmRoll() {
           '--track': horizontal ? 'calc(50% + 9px - var(--camera) * .03)' : '50%',
           // Reserve room along the pull axis for the canister, one frame and the leader.
           '--frame-width': horizontal
-            ? 'min(310px, calc((var(--stage-height, 60dvh) - 68px) * 1.06 * 376 / 486), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
-            : 'min(334px, 66.24vw, calc((var(--stage-height, 60dvh) - 52px) / (296 / 376 + 2 / 3)))',
+            ? 'min(calc(min(310px, (var(--stage-height, 60dvh) - 68px) * 1.06 * 376 / 486) * var(--roll-scale)), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
+            : 'min(calc(min(334px, 66.24vw) * var(--roll-scale)), calc((var(--stage-height, 60dvh) - 52px) / (296 / 376 + 2 / 3)))',
           '--strip': 'calc(var(--camera) * 376 / 486)',
           // Remove the sprocket margins before applying the same landscape 3:2 crop on either axis.
           '--pitch': horizontal
