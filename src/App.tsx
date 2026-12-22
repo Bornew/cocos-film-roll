@@ -112,7 +112,7 @@ function DownloadRoll({ horizontal }: { horizontal: boolean }) {
 
 function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | null> }) {
   const audio = useRef<HTMLAudioElement>(null)
-  const autoStart = useRef(true)
+  const userPaused = useRef(false)
   const [expanded, setExpanded] = useState(false)
   const player = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -156,58 +156,49 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
   const [playing, setPlaying] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
 
-  useEffect(() => {
+  function startMusic() {
     const track = audio.current
+    if (!track || userPaused.current) return
+    if (track.error) track.load()
+    void track.play().catch(error => {
+      // Browser autoplay restrictions can be retried on the next gesture.
+      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') setUnavailable(true)
+    })
+  }
+
+  useEffect(() => {
     const button = pullButton.current
-    if (!track || !button) return
-
-    function tryStart() {
-      if (!autoStart.current || !track?.paused) return
-      void track.play().catch(error => {
-        // A blocked autoplay request is not a missing or broken audio file.
-        if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') setUnavailable(true)
-      })
-    }
+    if (!button) return
     function onKey(event: globalThis.KeyboardEvent) {
-      if (event.key === ' ' || event.key === 'Enter') tryStart()
+      if (!event.repeat && (event.key === ' ' || event.key === 'Enter')) startMusic()
     }
 
-    tryStart()
-    // Some touch browsers only grant audio playback on release.
-    button.addEventListener('pointerdown', tryStart)
-    button.addEventListener('pointerup', tryStart)
+    startMusic()
+    // A pending play() can report paused=false before audio actually starts.
+    // Retry synchronously inside the gesture that grants playback permission.
+    const gestures = ['pointerdown', 'pointerup', 'touchend', 'click']
+    for (const name of gestures) button.addEventListener(name, startMusic)
     button.addEventListener('keydown', onKey)
     return () => {
-      button.removeEventListener('pointerdown', tryStart)
-      button.removeEventListener('pointerup', tryStart)
+      for (const name of gestures) button.removeEventListener(name, startMusic)
       button.removeEventListener('keydown', onKey)
     }
   }, [pullButton])
 
-  async function toggle() {
-    const track = audio.current
-    if (!track) return
-    autoStart.current = false
-    if (!track.paused) {
-      track.pause()
-      return
-    }
-    try {
-      setUnavailable(false)
-      await track.play()
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) setUnavailable(true)
-    }
+  function toggle() {
+    userPaused.current = playing
+    if (playing) audio.current?.pause()
+    else startMusic()
   }
 
   const label = playing ? 'Pause Lady Marie' : 'Play Lady Marie'
   return <div className="soundtrack" ref={player} data-open={expanded}>
     <audio ref={audio} src={soundtrackUrl} loop preload="auto"
-      onPlaying={() => { autoStart.current = false; setUnavailable(false); setPlaying(true) }}
+      onPlaying={() => { setUnavailable(false); setPlaying(true) }}
       onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
       onError={() => { setPlaying(false); setUnavailable(true) }} />
     <button type="button" className="vinyl-key" ref={trigger} data-playing={playing}
-      onClick={() => setExpanded(open => !open)} aria-expanded={expanded} aria-controls="music-panel"
+      onClick={() => { if (!expanded) startMusic(); setExpanded(open => !open) }} aria-expanded={expanded} aria-controls="music-panel"
       title="Soundtrack" aria-label="Soundtrack">
       <span className="vinyl" aria-hidden="true">
         <img className="vinyl-label" src={`${assetPathPrefix}/soft-focus.svg`} alt="" draggable={false} />
@@ -452,6 +443,7 @@ function FilmRoll() {
     if (tap && current.canister && current.initial > 0) rewindRoll()
     else if (tap && current.pointer === null) settle(current.initial >= lastFrame ? 0 : current.initial + 1)
     else if (current.value === 0 && current.initial === 0 && !current.dragging) {
+      if (tap) filmSound.current?.tap()
       cancelAnimationFrame(animation.current)
       gesture.current = null
       setHeld(false)

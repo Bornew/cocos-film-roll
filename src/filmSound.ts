@@ -108,6 +108,13 @@ export function createFilmSound() {
       level.gain.setTargetAtTime(.048 * Math.sqrt(speed) * ripple, now, .007)
       level.gain.setTargetAtTime(0, now + .027, .012)
     },
+    tap() {
+      // A short tap ends before the hold timer can trigger the first movement.
+      if (ctx.state === 'running') click(engage)
+      else void ctx.resume().then(() => {
+        if (ctx.state === 'running' && performance.now() - lastMove < 500) click(engage)
+      }).catch(() => {})
+    },
     settle(delay: number) {
       const moved = Boolean(friction || pendingMove)
       stop()
