@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node build-rolls.mjs && vite --config vite.rolls.ts",
+    "build": "vite build --config vite.rolls.ts && node routes.mjs",
     "preview": "vite preview",
     "format": "oxfmt"
   },

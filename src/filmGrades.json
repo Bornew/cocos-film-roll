@@ -1,0 +1,14 @@
+{
+  "snow": "contrast(.98) brightness(1.09) saturate(.92) sepia(.095)",
+  "daylight": "contrast(.966) brightness(.991) sepia(.18) saturate(1.19)",
+  "bright": "contrast(.94) brightness(.975) sepia(.155) saturate(1.15)",
+  "landscape": "contrast(1.02) brightness(1.005) sepia(.115) saturate(1.19)",
+  "shade": "contrast(.922) brightness(1.045) sepia(.17) saturate(1.19)",
+  "indoor": "contrast(.943) brightness(1.02) sepia(.135) saturate(1.075)",
+  "tungsten": "contrast(.93) brightness(1.025) sepia(.075) saturate(.91)",
+  "night": "contrast(.955) brightness(1.065) sepia(.095) saturate(1.04)",
+  "redLight": "contrast(.96) brightness(1.05) saturate(.76) sepia(.105)",
+  "foliage": "contrast(.956) brightness(1.005) sepia(.12) saturate(1.06)",
+  "winterSun": "contrast(.97) brightness(.976) sepia(.195) saturate(1.19)",
+  "flash": "contrast(.982) brightness(.992) sepia(.16) saturate(1.15)"
+}

@@ -71,8 +71,8 @@
     column-gap: 12px;
   }
   .roll-header-wide .soundtrack { --disc: 50px; }
-  .roll-header-wide h1 { transition: opacity 140ms 170ms; }
-  .roll-header-wide .soundtrack[data-open=true] ~ h1 { opacity: 0; transition-delay: 0s; }
+  .roll-header-wide .roll-heading { transition: opacity 140ms 170ms; }
+  .roll-header-wide .soundtrack[data-open=true] ~ .roll-heading { opacity: 0; transition-delay: 0s; }
   .roll-header-wide .roll-title[data-face="poster"] { font-size: 18.9px; }
   @container (max-width: 620px) {
     .roll-header-wide .roll-title[data-face="poster"] { font-size: 16.2px; }
@@ -134,6 +134,6 @@
 .track-toggle:focus-visible { outline-offset: -4px; }
 .track-toggle:active { transform: scale(.93); }
 @container (max-width: 720px) {
-  .soundtrack ~ h1 { transition: opacity 140ms 170ms; }
-  .soundtrack[data-open=true] ~ h1 { opacity: 0; transition-delay: 0s; }
+  .soundtrack ~ .roll-heading { transition: opacity 140ms 170ms; }
+  .soundtrack[data-open=true] ~ .roll-heading { opacity: 0; transition-delay: 0s; }
 }

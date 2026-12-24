@@ -1,12 +1,16 @@
-# Coco’s 2026 Film Roll
+# Coco & Fuzzy · 2026 Film Rolls
 
-使用 Node.js 22 和 pnpm 10。在本目录打开终端，运行：
+[首页](https://cocos-film-roll.vercel.app/) 默认打开 [Coco](https://cocos-film-roll.vercel.app/coco)。点击标题可以切换到 [Fuzzy](https://cocos-film-roll.vercel.app/fuzzy)，地址栏同步更新。
+
+使用 Node.js 22 和 pnpm 10。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev --host 127.0.0.1
+pnpm build
+pnpm preview
 ```
 
-打开终端中显示的网址（默认 http://127.0.0.1:8443）。请不要直接双击 index.html。保留隐藏目录 .figma，它包含 Vite 所需的站点配置。首次安装依赖和加载远程字体需要网络。
+首次运行需要联网。选片清单在 `src/film.json` 和 `src/fuzzy.json`。仓库不保存个人照片和视频。构建时，`build-rolls.mjs` 从已发布的 Fuzzy 站点下载清单内的媒体、字体和胶卷图，校验 SHA-256 后缓存在 `.media/`。更换媒体时请同步更新资源地址和校验值。
 
-设计决策及素材替换：见 SPEC.md。胶片里的个人照片和视频尚未提供，目前为占位帧。音乐和定制胶卷图已包含。
+Vercel 从 main 分支运行 `pnpm run build`。Vite 使用 `vite.rolls.ts` 编译源码，`routes.mjs` 生成两个入口并仅复制清单内的资源和音乐说明页。发布目录为 `dist/`。原有的 `vite.config.ts` 供 Figma 工作流使用。

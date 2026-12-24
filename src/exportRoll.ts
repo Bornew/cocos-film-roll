@@ -1,6 +1,8 @@
-import { createScene } from './filmScene'
+import { fadeInExport } from './musicFade'
+import type { RollId } from './RollPicker'
+import { createScene, filmFilter } from './filmScene'
 
-type Frame = { date: string; still?: string; motion?: string }
+type Frame = { view?: { zoom: number; x: number; y: number }; date: string; still?: string; motion?: string; grade?: string; naturalColor?: boolean }
 type Media = HTMLVideoElement | HTMLImageElement
 
 function loadFrame(frame: Frame, signal: AbortSignal): Promise<Media> {
@@ -40,7 +42,41 @@ async function decodeFrame(frame: Frame): Promise<Media> {
   return photo
 }
 
-function draw(ctx: CanvasRenderingContext2D, media: Media | null, date: string, lines: string[], seconds: number) {
+// Reuse a single grain tile so a still photo stays still throughout the export.
+const grainTiles = new WeakMap<CanvasRenderingContext2D, CanvasPattern>()
+function printTexture(ctx: CanvasRenderingContext2D) {
+  let grain = grainTiles.get(ctx)
+  if (!grain) {
+    const tile = document.createElement('canvas')
+    tile.width = tile.height = 160
+    const surface = tile.getContext('2d')!
+    const pixels = surface.createImageData(160, 160)
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const tone = Math.random() * 255
+      pixels.data.set([tone, tone, tone, 255], i)
+    }
+    surface.putImageData(pixels, 0, 0)
+    grain = ctx.createPattern(tile, 'repeat')!
+    grainTiles.set(ctx, grain)
+  }
+  ctx.save()
+  ctx.translate(552, 368)
+  ctx.scale(1.5, 1)
+  const edge = ctx.createRadialGradient(0, 0, 255, 0, 0, 546)
+  edge.addColorStop(0, '#32180300')
+  edge.addColorStop(1, '#32180331')
+  ctx.fillStyle = edge
+  ctx.fillRect(-368, -368, 736, 736)
+  ctx.restore()
+  ctx.save()
+  ctx.globalCompositeOperation = 'soft-light'
+  ctx.globalAlpha = .12
+  ctx.fillStyle = grain
+  ctx.fillRect(0, 0, 1104, 736)
+  ctx.restore()
+}
+
+function draw(ctx: CanvasRenderingContext2D, media: Media | null, item: Frame | undefined, lines: string[], seconds: number) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, 0, 1104, 736)
@@ -48,19 +84,21 @@ function draw(ctx: CanvasRenderingContext2D, media: Media | null, date: string, 
   if (media) {
     const w = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth
     const h = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight
-    const scale = Math.max(1104 / w, 736 / h)
-    ctx.filter = 'contrast(.91) brightness(1.03) saturate(.88) sepia(.16)'
-    ctx.drawImage(media, (1104 - w * scale) / 2, (736 - h * scale) / 2, w * scale, h * scale)
+    const { zoom = 1, x = .5, y = .5 } = item?.view ?? {}
+    const scale = Math.max(1104 / w, 736 / h) * zoom
+    ctx.filter = filmFilter(item)
+    ctx.drawImage(media, (1104 - w * scale) * x, (736 - h * scale) * y, w * scale, h * scale)
     ctx.filter = 'none'
+    if (!item?.naturalColor) printTexture(ctx)
     const shade = ctx.createLinearGradient(0, 550, 0, 736)
     shade.addColorStop(0, 'transparent')
-    shade.addColorStop(1, '#1f170faa')
+    shade.addColorStop(1, '#1f170f99')
     ctx.fillStyle = shade
     ctx.fillRect(0, 550, 1104, 186)
     ctx.fillStyle = '#ffca37'
     ctx.font = '46px monospace'
     ctx.textAlign = 'right'
-    ctx.fillText(date.slice(2).replaceAll('-', ' '), 1074, 698)
+    ctx.fillText((item?.date ?? '').slice(2).replaceAll('-', ' '), 1074, 698)
   } else {
     const leak = ctx.createLinearGradient(0, 0, 350, 35)
     leak.addColorStop(0, '#a54926')
@@ -70,13 +108,13 @@ function draw(ctx: CanvasRenderingContext2D, media: Media | null, date: string, 
     ctx.fillRect(0, 0, 1104, 736)
     ctx.fillStyle = '#f5e5ca'
     ctx.textAlign = 'center'
-    ctx.font = '54px monospace'
+    ctx.font = '53px monospace'
     lines.forEach((line, i) => {
-      const t = Math.min(1, Math.max(0, (seconds - .25 - i * .6) / 2.5))
+      const t = Math.min(1, Math.max(0, (seconds - .25 - i * .6 / Math.max(1, lines.length - 1)) / 2.5))
       ctx.globalAlpha = t * t * (3 - 2 * t)
       ctx.filter = t === 1 ? 'none' : 'blur(' + 10 * (1 - t) ** 2 + 'px)'
       if (ctx.measureText(line).width <= 1030) {
-        ctx.fillText(line, 552, 290 + 116 * i)
+        ctx.fillText(line, 552, lines.length === 5 ? [192, 302, 380, 490, 568][i] : 290 + 116 * i)
       } else {
         const split = line.lastIndexOf(' ', Math.ceil(line.length / 2))
         ctx.fillText(line.slice(0, split), 552, 290 + 116 * i, 1030)
@@ -87,11 +125,11 @@ function draw(ctx: CanvasRenderingContext2D, media: Media | null, date: string, 
   ctx.restore()
 }
 
-async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[], lines: string[], music: string, signal: AbortSignal, progress: (p: number) => void) {
+async function recordRoll(mimeType: string, roll: RollId, horizontal: boolean, frames: Frame[], lines: string[], music: string, signal: AbortSignal, progress: (p: number) => void) {
   const canvas = document.createElement('canvas')
   const audio = new AudioContext()
   const ready = audio.resume()
-  const scene = await createScene(canvas, horizontal).catch(error => {
+  const scene = await createScene(canvas, horizontal, roll).catch(error => {
     void audio.close()
     throw error
   })
@@ -110,7 +148,6 @@ async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[]
     score.buffer = buffer
     score.loop = true
     const volume = audio.createGain()
-    volume.gain.value = 1
     score.connect(volume).connect(output)
     const chunks: Blob[] = []
     let writer: MediaRecorder
@@ -123,7 +160,9 @@ async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[]
     recorder = writer
     const stopped = new Promise<void>(resolve => { writer.onstop = () => resolve() })
     writer.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
-    score.start()
+    const musicStart = audio.currentTime
+    fadeInExport(volume.gain, musicStart)
+    score.start(musicStart)
     // Preload just one exposure ahead so long rolls do not retain all decoded photos.
     let next: Promise<Media | null> = Promise.resolve(first)
     for (let i = 0; i <= frames.length; i++) {
@@ -133,8 +172,8 @@ async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[]
       next = frames[i + 1] ? loadFrame(frames[i + 1], signal).catch(() => null) : Promise.resolve(null)
       const video = current instanceof HTMLVideoElement ? current : null
       const frame = scene.addFrame()
-      const date = frames[i]?.date ?? ''
-      draw(frame, current, date, lines, 0)
+      const item = frames[i]
+      draw(frame, current, item, lines, 0)
       const pullTime = scene.pullTime(i)
       const pulling = audio.currentTime
       while (true) {
@@ -170,7 +209,7 @@ async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[]
         } else if (performance.now() - lastAdvance > 15000) {
           throw new Error('Playback stalled')
         }
-        if (video || !current) draw(frame, current, date, lines, seconds)
+        if (video || !current) draw(frame, current, item, lines, seconds)
         scene.paint(i, pullTime, !current ? seconds : 0)
         progress((i + .4 + .6 * Math.min(seconds / duration, 1)) / (frames.length + 1))
         if (video ? video.ended : seconds >= duration) break
@@ -191,7 +230,7 @@ async function recordRoll(mimeType: string, horizontal: boolean, frames: Frame[]
 
 class EncodingFailure extends Error {}
 
-export async function exportRoll(horizontal: boolean, frames: Frame[], lines: string[], music: string, signal: AbortSignal, progress: (p: number) => void) {
+export async function exportRoll(roll: RollId, horizontal: boolean, frames: Frame[], lines: string[], music: string, signal: AbortSignal, progress: (p: number) => void) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream || !window.AudioContext) {
     throw new Error('Unsupported browser')
   }
@@ -199,7 +238,7 @@ export async function exportRoll(horizontal: boolean, frames: Frame[], lines: st
   for (const type of ['video/mp4', 'video/webm;codecs=vp8,opus']) {
     if (!MediaRecorder.isTypeSupported(type)) continue
     try {
-      return await recordRoll(type, horizontal, frames, lines, music, signal, progress)
+      return await recordRoll(type, roll, horizontal, frames, lines, music, signal, progress)
     } catch (error) {
       signal.throwIfAborted()
       if (!(error instanceof EncodingFailure)) throw error

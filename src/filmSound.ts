@@ -63,6 +63,8 @@ export function createFilmSound() {
       velocity = 0
       lastMove = performance.now()
       this.unlock()
+      // Queue the mechanical click at press time, even while the context wakes up.
+      click(engage)
     },
     unlock() {
       // Start a source inside the gesture, before the 300 ms hold delay.
@@ -93,7 +95,6 @@ export function createFilmSound() {
       lastMove = time
       const now = ctx.currentTime
       if (!friction) {
-        click(engage)
         friction = ctx.createBufferSource()
         friction.buffer = noise
         friction.loop = true
@@ -109,7 +110,6 @@ export function createFilmSound() {
       level.gain.setTargetAtTime(0, now + .027, .012)
     },
     tap() {
-      // A short tap ends before the hold timer can trigger the first movement.
       if (ctx.state === 'running') click(engage)
       else void ctx.resume().then(() => {
         if (ctx.state === 'running' && performance.now() - lastMove < 500) click(engage)

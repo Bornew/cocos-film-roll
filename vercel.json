@@ -1,6 +1,5 @@
 {
   "framework": null,
-  "buildCommand": "node build-rolls.mjs",
-  "outputDirectory": "site",
-  "installCommand": "echo Static build"
+  "buildCommand": "pnpm run build",
+  "outputDirectory": "dist"
 }

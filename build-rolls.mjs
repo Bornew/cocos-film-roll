@@ -10,13 +10,10 @@ const release = {
   "assets/53181925c0c9a9c1.svg": "0c90ff844cc0c1a94163abe27c12b49897e56e5a392f7ec439651b5bc8e4a239",
   "assets/dc3e654807857c1a.svg": "685725d4999cf3e7c3b1b30e95c2a35dcd8cdb32d4131049efd788534580c26c",
   "assets/f38914ad0b2b71d3.svg": "7739e86483e7d4c7745bb2cda2a51390646ff6ba7974aae885b1b9b58700f81c",
-  "assets/index-B-oBGOqJ.js": "eb88e60224725b477d435f6fdc8181bb51a31070f06dfb06c841194bfc1a15dc",
-  "assets/index-DwjSuFf0.css": "a293ec54239e218ac0c290b6c51d73d9057742755567f8b39717b4f402a689fd",
   "assets/lady-marie.mp3": "1277ec39d535701a52ed78081687ac8d70837eb60a719e5ac273bbf2a8eaa5eb",
   "assets/rewind-accelerating.wav": "36faf25e40682136ef1fa10d233a9b3c33b46bcfe7a09689e82702cd7b4f232e",
   "assets/roll-labels-2026-2QeEG1EQ.png": "709f1c930cf91886db2a206efc93a71636a49f4c073d324aa5eee27a707a7aaa",
   "assets/soft-focus.svg": "268fe5b5ff5d04803535dd9b257234edbc4ea1a445619de91475d0427a309438",
-  "coco/index.html": "79d888ff5324597f46c42bce996e387370b7a1df877d955a7f3de7d2f77b6a3a",
   "fonts/dm-serif-display-LICENSE.txt": "e9d4ced9825bf03a6b634c37fe8ae974f6d1b80fbb0bd3ae9b089987e4dc541b",
   "fonts/dm-serif-display-latin-400-italic.woff2": "ed8b291611e32fa2d2900488dd48fc95faf0957b2ef7ddf1527e8d21dd9cf2df",
   "fonts/dm-serif-display-latin-400-normal.woff2": "fdf61e20fd2c0108e0ea28da4daca0035205b4b7fc031a3974b865b704de160a",
@@ -26,8 +23,6 @@ const release = {
   "fonts/oswald-latin-600-normal.woff2": "f6cb541f4d9794b86145c9c3e7d778ffb78c92f8180c577e245238991503da6f",
   "fonts/special-elite-LICENSE.txt": "537aa64935057b48bf55502bb5662230aa2914fc8fd1d5955a786a3bb2056894",
   "fonts/special-elite-latin-400-normal.woff2": "770493d84cbb753cd0573d0f014550583138f40469d137e310d239593a1949d8",
-  "fuzzy/index.html": "17fbc15d7859edbe1e42be7785d692b43a908068e2ece40743dfec6c759f08f8",
-  "music.html": "11612e602f9e1c8a24287f45c2544b05d73d18a506ee4434c26405fada2af6af",
   "roll/03.webp": "06e10d58dc25a29ca449b3ae4bad943145a6c74f58d4bf06de85b4cef9e7eba0",
   "roll/06.webp": "0ffe17651981debea2b7dd0a094e68edbad1d840f695b6a2ff24919a1ac64639",
   "roll/09.webp": "f15cc83721bc37b32ea7acc167f8c0098c60fd0ee0131d1e20f63780df7777a5",
@@ -180,13 +175,15 @@ const release = {
 const files = Object.entries(release)
 const origin = 'https://fuzzy-film-roll-2026.vercel.app/'
 async function copyFile(path, hash) {
-  const route = path.replace(/\/index\.html$/, '')
+  const route = path
+  const cached = await readFile('.media/' + path).catch(() => null)
+  if (cached && createHash('sha256').update(cached).digest('hex') === hash) return
   const response = await fetch(origin + route, {redirect:'error',signal:AbortSignal.timeout(45000)})
   if (!response.ok) throw Error(path + ' HTTP ' + response.status)
   const data = Buffer.from(await response.arrayBuffer())
   if (createHash('sha256').update(data).digest('hex') !== hash) throw Error('Unexpected file: ' + path)
-  await mkdir('site/' + dirname(path), {recursive:true})
-  await writeFile('site/' + path, data)
+  await mkdir('.media/' + dirname(path), {recursive:true})
+  await writeFile('.media/' + path, data)
 }
 async function worker() {
   while (files.length) {
@@ -198,5 +195,4 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({length: 6}, worker))
-const home = await readFile('site/coco/index.html', 'utf8')
-await writeFile('site/index.html', home.replace('name="default-roll" content="fuzzy"', 'name="default-roll" content="coco"'))
+export const paths = Object.keys(release)

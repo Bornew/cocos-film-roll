@@ -1,19 +1,30 @@
-import canisterUrl from './assets/coco-2026.png?inline'
+import { filmBase, filmEdge } from './filmEdge'
+import type { RollId } from './RollPicker'
+import grades from './filmGrades.json'
+import { cartridge } from './cartridge'
 
 export const msPerFrame = 2400
+const defaultFilter = 'contrast(.975) brightness(1.01) saturate(.98) sepia(.055)'
+const filters: Readonly<Record<string, string>> = grades
+
+export function filmFilter(frame?: { naturalColor?: boolean; grade?: string }) {
+  if (frame?.naturalColor) return 'none'
+  return filters[frame?.grade ?? ''] ?? defaultFilter
+}
+
 const intro = 1.45
 const advance = msPerFrame / 1000
 
-function surface(width: number, height: number) {
+function surface(width: number, height: number, alpha = false) {
   const canvas = document.createElement('canvas')
   canvas.width = width * 2
   canvas.height = height * 2
-  const ctx = canvas.getContext('2d', { alpha: false })!
+  const ctx = canvas.getContext('2d', { alpha })!
   ctx.scale(2, 2)
   return ctx
 }
 
-function backdrop(width: number, height: number) {
+function backdrop(width: number, height: number, owner: string) {
   const ctx = surface(width, height)
   const grain = ctx.createImageData(width * 2, height * 2)
   for (let i = 0; i < grain.data.length; i += 4) {
@@ -26,17 +37,19 @@ function backdrop(width: number, height: number) {
   const title = '2026 FILM ROLL'
   const right = ctx.measureText(title).width
   ctx.font = '27px Lobster'
-  const left = ctx.measureText('Coco’s').width
+  const left = ctx.measureText(owner).width
   const x = (width - left - right - 7) / 2
-  ctx.fillText('Coco’s', x, 40)
+  ctx.fillText(owner, x, 40)
   ctx.font = '600 21px Oswald'
   ctx.fillText(title, x + left + 7, 40)
   return ctx.canvas
 }
 
-export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean) {
+export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean, roll: RollId) {
   const box = new Image()
-  box.src = canisterUrl
+  box.src = cartridge.sheet
+  const owner = roll === 'fuzzy' ? 'Fuzzy’s' : 'Coco’s'
+  const outline = new Path2D(cartridge.outline)
   await Promise.all([box.decode(), document.fonts.load('27px Lobster'), document.fonts.load('600 21px Oswald')])
   const width = horizontal ? 768 : 432
   const height = horizontal ? 432 : 768
@@ -44,28 +57,30 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
   canvas.height = height * 2
   const ctx = canvas.getContext('2d', { alpha: false })!
   ctx.scale(2, 2)
-  const background = backdrop(width, height)
-  const strip = horizontal ? 264 : 282
+  const background = backdrop(width, height, owner)
+  const strip = horizontal ? 252 : 270
   const pitch = horizontal ? (strip - 34) * 1.5 + 8 : (strip - 36) * 2 / 3 + 8
   const frameWidth = horizontal ? pitch : strip
   const frameHeight = horizontal ? strip : pitch
   const photos: HTMLCanvasElement[] = []
 
+  const { tile, width: rail } = filmEdge(horizontal, pitch)
+
   function addFrame() {
-    const frame = surface(frameWidth, frameHeight)
-    frame.fillStyle = '#303031'
-    frame.fillRect(0, 0, frameWidth, frameHeight)
-    frame.fillStyle = '#f8f4e9'
-    const holes = horizontal ? 16 : 7
-    for (let i = 0; i < holes; i++) {
-      for (const side of [5, strip - 12]) {
-        const along = (i + .5) * pitch / holes - 5
-        frame.beginPath()
-        if (horizontal) frame.roundRect(along, side, 10, 7, 1.5)
-        else frame.roundRect(side, along, 7, 10, 1.5)
-        frame.fill()
+    const frame = surface(frameWidth, frameHeight, true)
+    frame.fillStyle = filmBase
+    if (horizontal) frame.fillRect(0, rail, pitch, strip - 2 * rail)
+    else frame.fillRect(rail, 0, strip - 2 * rail, pitch)
+    frame.save()
+    for (let side = 0; side < 2; side++) {
+      if (side) {
+        frame.translate(horizontal ? 0 : strip, horizontal ? strip : 0)
+        frame.scale(horizontal ? 1 : -1, horizontal ? -1 : 1)
       }
+      if (horizontal) frame.drawImage(tile, 0, 0, pitch, rail)
+      else frame.drawImage(tile, 0, 0, rail, pitch)
     }
+    frame.restore()
     photos.unshift(frame.canvas)
     // Only retain the portion of film that can still be visible.
     photos.length = Math.min(photos.length, 4)
@@ -78,8 +93,8 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
     const elapsed = seconds - (index === 0 ? intro : 0)
     const t = Math.min(1, Math.max(0, elapsed / advance))
     const travel = 1 - (1 - Math.min(1, Math.max(0, elapsed / .4))) ** 3
-    const camera = strip * 486 / 376
-    const depth = camera * 296 / 486
+    const camera = strip * 904 / 700
+    const depth = camera * 492 / 904
     const track = horizontal ? height / 2 + 25 - camera * .03 : width / 2
     const rest = horizontal ? (width + depth) / 2 : (height + depth) / 2 + 6 - height * .05
     const slot = rest + (depth + (horizontal ? 18 : 79) - rest) * travel
@@ -93,8 +108,12 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
       ctx.fillStyle = '#e3bd91'
       ctx.textAlign = 'center'
       ctx.font = '10px monospace'
-      ctx.fillText('Lady Marie · Blue Dot Sessions · Free Music Archive', width / 2, 55)
-      ctx.fillText('Edited · creativecommons.org/licenses/by-nc/4.0/', width / 2, 68)
+      if (roll === 'fuzzy') {
+        ctx.fillText('Cool Cat (DiCE EDiT) · Queen', width / 2, 55)
+      } else {
+        ctx.fillText('Lady Marie · Blue Dot Sessions · Free Music Archive', width / 2, 55)
+        ctx.fillText('Edited · creativecommons.org/licenses/by-nc/4.0/', width / 2, 68)
+      }
       ctx.restore()
     }
     ctx.fillStyle = '#ffdda21a'
@@ -125,7 +144,7 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
     ctx.font = '13px monospace'
     ctx.textAlign = 'center'
     ctx.fillStyle = '#f6bb58'
-    const label = horizontal ? '2026 Memories' : 'Coco’s 2026 Memories'
+    const label = horizontal ? '2026 Memories' : owner + " 2026 Memories"
     ctx.fillText(label, 0, 20)
     const rule = (strip - ctx.measureText(label).width) / 2 - 12
     for (const y of [12, 15, 18]) {
@@ -133,9 +152,28 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
       ctx.fillRect(strip / 2 - rule, y, rule, 1)
     }
     ctx.restore()
+    ctx.beginPath()
+    ctx.rect(-camera, -depth, camera * 2, depth + 1)
+    ctx.rect(-camera, 1, camera - strip / 2 + rail, 40)
+    ctx.rect(strip / 2 - rail, 1, camera - strip / 2 + rail, 40)
+    ctx.clip()
+    const contact = ctx.createLinearGradient(0, 1, 0, 18)
+    contact.addColorStop(0, '#040302bf')
+    contact.addColorStop(.18, '#04030259')
+    contact.addColorStop(.48, '#0403021f')
+    contact.addColorStop(1, 'transparent')
+    ctx.fillStyle = contact
+    ctx.fillRect(-strip / 2, 1, strip, 17)
+    ctx.translate(-camera * .53, 1 - depth)
+    ctx.scale(camera / cartridge.width, depth / cartridge.height)
+    ctx.translate(-cartridge.x, -cartridge.y)
     ctx.shadowColor = '#0008'
     ctx.shadowBlur = 16
-    ctx.drawImage(box, -camera * .53, 1 - depth, camera, depth)
+    ctx.fillStyle = '#15110d'
+    ctx.fill(outline)
+    ctx.shadowColor = 'transparent'
+    ctx.clip(outline)
+    ctx.drawImage(box, 0, -cartridge.offset[roll])
     ctx.restore()
   }
 

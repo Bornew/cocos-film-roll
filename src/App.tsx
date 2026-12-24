@@ -1,23 +1,27 @@
+import { fadeInTrack, resumeMixer } from './musicFade'
+import { filmBase, filmEdge, holesPerFrame } from './filmEdge'
 import { createFilmSound } from './filmSound'
-import { msPerFrame } from './filmScene'
+import { filmFilter, msPerFrame } from './filmScene'
 import { exportRoll } from './exportRoll'
 import './film-stock.css'
 import './titles.css'
 import './vinyl.css'
 import imported from './film.json'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import fuzzyFrames from './fuzzy.json'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react'
-import canister from './assets/coco-2026.png?inline'
+import { Cartridge, RollPicker, type RollId } from './RollPicker'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
 const soundtrackUrl = `${assetPathPrefix}/lady-marie.mp3`
-type FilmFrame = { date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string }
+type FilmFrame = { view?: { zoom: number; x: number; y: number }; date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string; grade?: string; naturalColor?: boolean; placeholder?: boolean }
 const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
-const film: FilmFrame[] = imported.length ? (imported as FilmFrame[]).map(item => ({
+const withMediaUrls = (frames: FilmFrame[]) => frames.map(item => ({
   ...item,
   still: item.still && import.meta.env.BASE_URL + item.still,
   motion: item.motion && import.meta.env.BASE_URL + item.motion,
-})) : [
+}))
+const annualFilm: FilmFrame[] = imported.length ? withMediaUrls(imported as FilmFrame[]) : [
   { date: '2026-01-04', month: 'JAN', day: '04', kind: 'Photo', still: sample ? `${assetPathPrefix}/a4d79b300b85372a.png` : undefined },
   { date: '2026-02-14', month: 'FEB', day: '14', kind: 'Video' },
   { date: '2026-03-22', month: 'MAR', day: '22', kind: 'Photo' },
@@ -36,11 +40,29 @@ type Gesture = {
 }
 const holdDelay = 300
 const endingPreview = new URLSearchParams(location.search).get('ending')
-const closingLines = ['That’s the end of 2026.', 'Wishing you another year full of optimism.']
-const lastFrame = film.length + 1
-const clampFrame = (value: number) => Math.max(0, Math.min(lastFrame, value))
+const rolls = {
+  coco: {
+    film: annualFilm,
+    closingLines: [
+      '2026',
+      'We choose to let joy shape us,',
+      'and to shape our world with joy.',
+      'It begins as a choice,',
+      'and becomes an art.',
+    ],
+    music: { url: soundtrackUrl, name: 'Lady Marie', artist: 'Blue Dot Sessions' },
+  },
+  fuzzy: {
+    film: withMediaUrls(fuzzyFrames as FilmFrame[]),
+    closingLines: ['2026', 'My world is small.', 'My bowls are full.', 'I got a little rounder', 'and a whole lot braver!'],
+    music: { url: import.meta.env.BASE_URL + 'roll/fuzzy/cool-cat-highlight.mp3', name: 'Cool Cat', artist: 'Queen · DiCE EDiT' },
+  },
+}
 
-function DownloadRoll({ horizontal }: { horizontal: boolean }) {
+function DownloadRoll({ horizontal, roll, onExport }: {
+  horizontal: boolean; roll: RollId; onExport: (busy: boolean) => void
+}) {
+  const { film, closingLines, music } = rolls[roll]
   const task = useRef<AbortController | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
   const [message, setMessage] = useState('')
@@ -56,24 +78,25 @@ function DownloadRoll({ horizontal }: { horizontal: boolean }) {
       task.current.abort()
       return
     }
-    const frames = film.filter(frame => frame.still || frame.motion)
+    const frames = film.filter(frame => !frame.placeholder && (frame.still || frame.motion))
     if (!frames.length) {
       setMessage('Add photos or videos to export your roll.')
       return
     }
     const controller = new AbortController()
     task.current = controller
+    onExport(true)
     setProgress(0)
     setMessage('Making your film. Keep this tab open.')
     const stop = () => { if (document.hidden) controller.abort() }
     document.addEventListener('visibilitychange', stop)
     try {
-      const video = await exportRoll(horizontal, frames, closingLines, soundtrackUrl,
+      const video = await exportRoll(roll, horizontal, frames, closingLines, music.url,
         controller.signal, p => setProgress(Math.floor(p * 100)))
       controller.signal.throwIfAborted()
       const link = document.createElement('a')
       link.href = URL.createObjectURL(video)
-      link.download = 'Cocos-2026-Film-Roll.' + (video.type === 'video/mp4' ? 'mp4' : 'webm')
+      link.download = (roll === 'coco' ? 'Cocos-2026-Film-Roll.' : 'Fuzzys-2026-Film-Roll.') + (video.type === 'video/mp4' ? 'mp4' : 'webm')
       document.body.append(link)
       link.click()
       link.remove()
@@ -85,6 +108,7 @@ function DownloadRoll({ horizontal }: { horizontal: boolean }) {
     } finally {
       document.removeEventListener('visibilitychange', stop)
       task.current = null
+      onExport(false)
       setProgress(null)
     }
   }
@@ -110,7 +134,8 @@ function DownloadRoll({ horizontal }: { horizontal: boolean }) {
   </div>
 }
 
-function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | null> }) {
+function Soundtrack({ pullButton, roll }: { roll: RollId; pullButton: RefObject<HTMLButtonElement | null> }) {
+  const { music } = rolls[roll]
   const audio = useRef<HTMLAudioElement>(null)
   const userPaused = useRef(false)
   const [expanded, setExpanded] = useState(false)
@@ -159,6 +184,8 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
   function startMusic() {
     const track = audio.current
     if (!track || userPaused.current) return
+    resumeMixer()
+    if (!track.paused && track.currentTime > 0) return
     if (track.error) track.load()
     void track.play().catch(error => {
       // Browser autoplay restrictions can be retried on the next gesture.
@@ -173,17 +200,24 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
       if (!event.repeat && (event.key === ' ' || event.key === 'Enter')) startMusic()
     }
 
+    const track = audio.current!
+    const stopFade = fadeInTrack(track)
     startMusic()
     // A pending play() can report paused=false before audio actually starts.
     // Retry synchronously inside the gesture that grants playback permission.
-    const gestures = ['pointerdown', 'pointerup', 'touchend', 'click']
-    for (const name of gestures) button.addEventListener(name, startMusic)
+    const gestures = ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'click']
+    function activate(event: Event) {
+      if (!player.current?.contains(event.target as Node)) startMusic()
+    }
+    for (const name of gestures) document.addEventListener(name, activate, true)
     button.addEventListener('keydown', onKey)
     return () => {
-      for (const name of gestures) button.removeEventListener(name, startMusic)
+      for (const name of gestures) document.removeEventListener(name, activate, true)
+      stopFade()
+      track.pause()
       button.removeEventListener('keydown', onKey)
     }
-  }, [pullButton])
+  }, [pullButton, roll])
 
   function toggle() {
     userPaused.current = playing
@@ -191,9 +225,9 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     else startMusic()
   }
 
-  const label = playing ? 'Pause Lady Marie' : 'Play Lady Marie'
+  const label = (playing ? 'Pause ' : 'Play ') + music.name
   return <div className="soundtrack" ref={player} data-open={expanded}>
-    <audio ref={audio} src={soundtrackUrl} loop preload="auto"
+    <audio ref={audio} src={music.url} loop preload="auto"
       onPlaying={() => { setUnavailable(false); setPlaying(true) }}
       onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
       onError={() => { setPlaying(false); setUnavailable(true) }} />
@@ -206,9 +240,9 @@ function Soundtrack({ pullButton }: { pullButton: RefObject<HTMLButtonElement | 
     </button>
     <div id="music-panel" className="music-panel" role="group" aria-label="Music controls" aria-hidden={!expanded}>
       <div>
-        <p className="track-title">Lady Marie</p>
+        <p className="track-title">{music.name}</p>
         <p className="track-credit" role="status">{unavailable ? 'Tap play to retry' :
-          <a href={`${import.meta.env.BASE_URL}music.html`} target="_blank" rel="noopener" title="Music credits · CC BY-NC 4.0" tabIndex={expanded ? 0 : -1}>Blue Dot Sessions</a>}</p>
+          <a href={`${import.meta.env.BASE_URL}music.html`} target="_blank" rel="noopener" title="Music credits" tabIndex={expanded ? 0 : -1}>{music.artist}</a>}</p>
       </div>
       <button type="button" className="track-toggle" disabled={!expanded} onClick={toggle} aria-label={label} title={label}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -234,69 +268,105 @@ function PosterMarks() {
   </svg>
 }
 
-const holesPerFrame = (horizontal: boolean) => horizontal ? 7 : 16
+
 
 function Perforations({ horizontal }: { horizontal: boolean }) {
-  return <span aria-hidden="true" className={`pointer-events-none absolute inset-0 flex justify-between ${horizontal ? 'flex-col' : ''}`}>
-    {[0, 1].map((edge) => <span key={edge} className={`flex justify-between overflow-hidden ${horizontal ? 'px-1.5 py-[5px]' : 'flex-col px-[5px] py-1.5'}`}>
-      {Array.from({ length: holesPerFrame(horizontal) }, (_, i) => <i key={i} className={`${horizontal ? 'h-[7px] w-[9%]' : 'h-[3.8%] w-[7px]'} block shrink-0 rounded-[1.5px] bg-paper`} />)}
-    </span>)}
+  const width = 'var(--rail-width)'
+  const backgroundImage = 'var(--rail-image)'
+  const rail = { backgroundSize: '100% 100%', ...(horizontal ? { height: width } : { width }) }
+  return <span aria-hidden="true" className={`pointer-events-none absolute inset-0 flex ${horizontal ? 'flex-col' : ''}`}>
+    <span style={{ ...rail, backgroundImage }} />
+    <span className="flex-1" style={{ backgroundColor: filmBase }} />
+    <span style={{ ...rail, backgroundImage, transform: horizontal ? 'scaleY(-1)' : 'scaleX(-1)' }} />
   </span>
 }
 
-function Frame({ item, horizontal, visible }: {
-  item: FilmFrame; horizontal: boolean; visible: boolean
+function Frame({ item, horizontal, visible, nearby }: {
+  item: FilmFrame; horizontal: boolean; visible: boolean; nearby: boolean
 }) {
   const { still, motion } = item
   const video = useRef<HTMLVideoElement>(null)
   const [failedStill, setFailedStill] = useState<string>()
-  const [failedMotion, setFailedMotion] = useState<string>()
   const [playing, setPlaying] = useState(false)
   const canShowStill = Boolean(still && failedStill !== still)
-  const canShowMotion = Boolean(motion && failedMotion !== motion)
+  const canShowMotion = Boolean(nearby && motion)
 
   useEffect(() => {
     const player = video.current
-    if (!player || !canShowMotion || !visible || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      player?.pause()
-      return
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.intersectionRatio >= 0.65 && !document.hidden) {
-        player.muted = true
-        void player.play().catch(() => {})
-      } else {
+    if (!player || !visible) return
+    let inView = false
+    let retry = 0
+    let attempts = 0
+    player.defaultMuted = true
+    player.muted = true
+    player.playsInline = true
+
+    const syncPlayback = (event?: Event) => {
+      if (!inView || document.hidden) {
         player.pause()
+        return
       }
-    }, { threshold: 0.65 })
-    const pauseIfHidden = () => { if (document.hidden) player.pause() }
-    observer.observe(player)
-    document.addEventListener('visibilitychange', pauseIfHidden)
+      // A trusted touch can unblock inline playback in low-power browsers.
+      if (player.error) {
+        if (!event?.isTrusted || !['touchend', 'pointerup', 'click', 'online'].includes(event.type)) return
+        attempts = 0
+        player.load()
+      }
+      if (player.paused) void player.play().catch(() => {
+        // Leave the still visible until the next activation.
+      })
+    }
+    const retryLoad = () => {
+      if (!inView || document.hidden || attempts >= 2) return
+      window.clearTimeout(retry)
+      retry = window.setTimeout(() => {
+        if (inView && !document.hidden && player.error) player.load()
+      }, 500 * ++attempts)
+    }
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries[entries.length - 1]
+      inView = entry.intersectionRatio >= 0.15
+      if (inView && player.error) retryLoad()
+      syncPlayback()
+    }, { threshold: 0.15 })
+    observer.observe(player.parentElement!)
+    const events = ['touchend', 'pointerup', 'click', 'visibilitychange', 'pageshow', 'online']
+    for (const name of events) window.addEventListener(name, syncPlayback, true)
+    player.addEventListener('canplay', syncPlayback)
+    player.addEventListener('error', retryLoad)
     return () => {
+      window.clearTimeout(retry)
       observer.disconnect()
-      document.removeEventListener('visibilitychange', pauseIfHidden)
+      for (const name of events) window.removeEventListener(name, syncPlayback, true)
+      player.removeEventListener('canplay', syncPlayback)
+      player.removeEventListener('error', retryLoad)
       player.pause()
+      setPlaying(false)
     }
   }, [motion, canShowMotion, visible])
 
+  const { view } = item
+  const mediaStyle = {
+    filter: filmFilter(item),
+    transform: view && `scale(${view.zoom})`,
+    transformOrigin: view && `${view.x * 100}% ${view.y * 100}%`,
+  }
   const photo = item.kind === 'Photo'
   const icon = horizontal ? (photo ? '40bede88d3ad6202.svg' : 'f38914ad0b2b71d3.svg') : (photo ? 'dc3e654807857c1a.svg' : '53181925c0c9a9c1.svg')
   return <figure aria-hidden={!visible} className={`relative m-0 shrink-0 ${horizontal ? 'h-full w-(--pitch) px-1 py-[17px]' : 'h-(--pitch) w-full px-[18px] py-1'}`}>
     <Perforations horizontal={horizontal} />
-    <div className={`relative grid size-full place-items-center overflow-hidden ${canShowStill || canShowMotion ? 'bg-[#211e1b]' : 'bg-[#ded5c4]'}`}>
-      {canShowStill && <img key={still} src={still} alt={item.date ? `${item.month} ${item.day} memory` : 'Memory'} className="film-media absolute inset-0 size-full object-cover" draggable={false} onError={() => setFailedStill(still)} />}
-      {canShowMotion && <video key={motion} ref={video} src={motion} muted loop playsInline preload={visible ? 'metadata' : 'none'}
-        aria-label={still ? 'Live Photo motion' : 'Memory video'}
-        className={`film-media absolute inset-0 size-full object-cover ${canShowStill && !playing ? 'opacity-0' : ''}`}
+    <div className={`relative isolate grid size-full place-items-center overflow-hidden ${canShowStill || canShowMotion ? 'bg-[#211e1b]' : 'bg-[#ded5c4]'}`}>
+      {canShowStill && <img key={still} src={still} alt={item.placeholder ? 'Video placeholder' : item.date ? `${item.month} ${item.day} memory` : 'Memory'} style={mediaStyle} className="absolute inset-0 size-full object-cover" draggable={false} onError={() => setFailedStill(still)} />}
+      {canShowMotion && <video key={motion} ref={video} src={motion} muted loop playsInline preload={visible ? 'auto' : 'metadata'}
+        aria-label={photo && still ? 'Live Photo motion' : 'Memory video'}
+        style={mediaStyle} className={`absolute inset-0 size-full object-cover ${canShowStill && !playing ? '-z-10' : ''}`}
         onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
-        onError={() => { setPlaying(false); setFailedMotion(motion) }} />}
-      {(canShowStill || canShowMotion) && <div aria-hidden="true" className="emulsion" />}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,#1f170fcc_0_23px,transparent_48px)]" />
+        onError={() => setPlaying(false)} />}
+      {!item.naturalColor && (canShowStill || canShowMotion) && <div aria-hidden="true" className="emulsion" />}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,#1f170f99_0,transparent_22%)]" />
       {!canShowStill && !canShowMotion && <span className={`relative flex max-w-[95%] items-center gap-1.5 rounded-sm border border-dashed border-[#8a7c66] bg-[#ded5c4] px-2.5 text-center font-mono leading-tight uppercase text-[#534838] ${horizontal ? 'flex-col gap-1 text-center -translate-y-2.5 py-1 text-[9px]' : '-translate-y-2 py-1.5 text-xs'}`}>
-        <img src={`${assetPathPrefix}/${icon}`} alt="" className="shrink-0" />{failedStill || failedMotion ? 'Media unavailable' : `${item.kind} placeholder`}
+        <img src={`${assetPathPrefix}/${icon}`} alt="" className="shrink-0" />{failedStill ? 'Media unavailable' : `${item.kind} placeholder`}
       </span>}
-      {canShowMotion && <span className="absolute top-1.5 left-1.5 rounded-sm bg-ink px-1.5 py-0.5 font-mono text-xs uppercase text-paper">{still ? 'Live' : 'Video'}</span>}
-      {canShowStill && failedMotion === motion && motion && <span className="absolute top-1.5 left-1.5 rounded-sm bg-ink px-1.5 py-0.5 font-mono text-xs text-paper">Motion unavailable</span>}
       {item.date && <time dateTime={item.date} aria-label={`${item.month} ${item.day}, ${item.date.slice(0, 4)}`}
         className={`absolute right-2 bottom-[5px] whitespace-nowrap font-mono tracking-[.5px] text-[#ffca37] [text-shadow:0_0_3px_#ff61048f,0_1px_1.4px_#331200cc] ${horizontal ? 'text-[13px] leading-[18px]' : 'text-xs leading-4'}`}>
         {item.date.slice(2).replaceAll('-', ' ')}
@@ -313,9 +383,9 @@ const typeOptions = [
   ['original', 'Fraunces + Barlow Condensed'],
 ]
 
-function RollTitle({ face, horizontal = false }: { face: string; horizontal?: boolean }) {
+function RollTitle({ face, horizontal = false, fuzzy = false }: { fuzzy?: boolean; face: string; horizontal?: boolean }) {
   return <span data-face={face} className={`roll-title block whitespace-nowrap font-display font-semibold leading-none tracking-[.025em] text-gold uppercase ${horizontal ? 'text-lg' : 'text-xl sm:text-2xl'}`}>
-    <span className="font-editorial text-[.88em] tracking-normal normal-case italic">Coco’s</span> 2026 Film Roll
+    <span className="font-editorial text-[.88em] tracking-normal normal-case italic">{fuzzy ? 'Fuzzy’s' : 'Coco’s'}</span> 2026 Film Roll
   </span>
 }
 
@@ -327,8 +397,23 @@ function Projection() {
   </div>
 }
 
+function rollFromLocation(): RollId {
+  const path = location.pathname.replace(/\/+$/, '')
+  if (path === '/coco' || path === '/fuzzy') return path === '/coco' ? 'coco' : 'fuzzy'
+  const requested = new URLSearchParams(location.search).get('roll')
+  if (requested === 'coco' || requested === 'fuzzy') return requested
+  return document.querySelector('meta[name="default-roll"]')?.getAttribute('content') === 'fuzzy' ? 'fuzzy' : 'coco'
+}
+
 export default function App() {
-  if (titleFace !== 'compare') return <FilmRoll />
+  // On browser navigation discard the previous roll's position and pending timers.
+  const [navigation, setNavigation] = useState(0)
+  useEffect(() => {
+    const restore = () => setNavigation(value => value + 1)
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
+  if (titleFace !== 'compare') return <FilmRoll key={navigation} />
   return <main className="film-stage type-samples">
     <Projection />
     <h1>2026 · Title studies</h1>
@@ -348,6 +433,19 @@ const rewindMs = 1120
 const rewindStopMs = 180
 
 function FilmRoll() {
+  const [roll, setRoll] = useState<RollId>(rollFromLocation)
+  useLayoutEffect(() => {
+    document.title = (roll === 'coco' ? 'Coco' : 'Fuzzy') + '’s 2026 Film Roll'
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', document.title)
+  }, [roll])
+  const [exporting, setExporting] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const swapTimer = useRef(0)
+  const { film, closingLines } = rolls[roll]
+  const fuzzy = roll === 'fuzzy'
+  const lastFrame = film.length + 1
+  const clampFrame = (value: number) => Math.max(0, Math.min(lastFrame, value))
+
   const [horizontal, setHorizontal] = useState(() => window.matchMedia(landscapeQuery).matches)
   const stage = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -371,6 +469,7 @@ function FilmRoll() {
     return () => observer.disconnect()
   }, [])
   const [pitch, setPitch] = useState(176)
+  const edgeTile = useMemo(() => filmEdge(horizontal, pitch), [horizontal, pitch])
   // Measure progress in frames so rotating the phone preserves the selected memory.
   const [position, setPosition] = useState(
     endingPreview === 'mono' || endingPreview === 'serif' ? lastFrame : 0
@@ -436,6 +535,43 @@ function FilmRoll() {
     }
   }
 
+  function changeRoll(next: RollId) {
+    if (switching || exporting || rewinding || gesture.current || next === roll) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    try {
+      filmSound.current ??= createFilmSound()
+      filmSound.current.unlock()
+    } catch { /* Silent switching still works. */ }
+    setSwitching(true)
+    if (position > 0) rewindRoll()
+    const wait = position > 0 && !reduced ? rewindMs + rewindStopMs : 0
+    swapTimer.current = window.setTimeout(() => {
+      const exit = reduced ? 0 : 260
+      if (exit) stage.current?.animate([
+        { opacity: 1, translate: '0' }, { opacity: 0, translate: '-25vw' },
+      ], { duration: exit, easing: 'ease-in', fill: 'forwards' })
+      swapTimer.current = window.setTimeout(() => {
+        setRewindPhase('idle')
+        history.pushState(null, '', '/' + next)
+        setRoll(next)
+      }, exit)
+    }, wait)
+  }
+
+  useLayoutEffect(() => {
+    const el = stage.current!
+    if (!switching) return
+    el.getAnimations().forEach(animation => animation.cancel())
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 440
+    if (duration) el.animate([
+      { opacity: 0, translate: '25vw' }, { opacity: 1, translate: '0' },
+    ], { duration, easing: 'cubic-bezier(.2,.8,.22,1)' })
+    swapTimer.current = window.setTimeout(() => {
+      filmSound.current?.tap()
+      setSwitching(false)
+    }, duration)
+  }, [roll])
+
   function end(allowTap = false) {
     const current = gesture.current
     if (!current) return
@@ -443,7 +579,6 @@ function FilmRoll() {
     if (tap && current.canister && current.initial > 0) rewindRoll()
     else if (tap && current.pointer === null) settle(current.initial >= lastFrame ? 0 : current.initial + 1)
     else if (current.value === 0 && current.initial === 0 && !current.dragging) {
-      if (tap) filmSound.current?.tap()
       cancelAnimationFrame(animation.current)
       gesture.current = null
       setHeld(false)
@@ -466,6 +601,7 @@ function FilmRoll() {
     return () => {
       query.removeEventListener('change', sync)
       window.removeEventListener('blur', stop)
+      window.clearTimeout(swapTimer.current)
       filmSound.current?.dispose()
       filmSound.current = null
       cancelAnimationFrame(animation.current)
@@ -591,7 +727,7 @@ function FilmRoll() {
     <div className={`pointer-events-none absolute z-40 grid h-11 place-items-center whitespace-nowrap font-mono ${horizontal ? 'film-strip-hints' : '-top-[9px] left-1/2 w-max -translate-x-1/2'}`}>
       {pausedFrame > 0 && <span aria-hidden={!showHold}
         className={`col-start-1 row-start-1 roll-hint transition-opacity duration-[600ms] ease-in-out ${showHold ? 'opacity-100' : 'opacity-0'}`}>
-        Pull or hold to reveal more
+        Pull or press and hold to reveal more
       </span>}
       <button type="button" disabled={!showReset} onClick={rewindRoll}
         className={`col-start-1 row-start-1 flex h-11 items-center justify-center gap-1.5 roll-hint transition-opacity enabled:pointer-events-auto enabled:cursor-pointer disabled:opacity-0 ${pausedFrame ? 'duration-[600ms] ease-in-out' : 'duration-500 disabled:duration-150'}`}>
@@ -607,7 +743,7 @@ function FilmRoll() {
     : position === lastFrame ? closingLines.join(' ') : position ? `Frame ${position} of ${film.length}` : ''
 
   return (
-    <main className={`film-stage mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col overflow-x-clip ${horizontal ? 'film-stage-wide [--gutter:24px]' : '[--gutter:16px] sm:[--gutter:40px] lg:[--gutter:64px]'}`}>
+    <main data-roll={roll} className={`film-stage mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col overflow-x-clip ${horizontal ? 'film-stage-wide [--gutter:24px]' : '[--gutter:16px] sm:[--gutter:40px] lg:[--gutter:64px]'}`}>
       <Projection />
       <header data-transport={held || rewinding}
         style={{
@@ -615,32 +751,40 @@ function FilmRoll() {
           '--record-travel': held ? 'none' : rewinding ? `rotate ${rewindMs}ms ${rewindEase}` : `rotate 400ms ${snapEase}`,
         } as CSSProperties}
         className={`grid items-center font-mono text-xs uppercase tracking-[.13em] text-muted ${horizontal ? 'roll-header-wide' : 'grid-cols-[1fr_auto_1fr] min-h-[58px] sm:min-h-16'}`}>
-        <Soundtrack pullButton={pullButton} />
-        <h1 id="page-title"><RollTitle face={titleFace} horizontal={horizontal} /></h1>
-        <DownloadRoll horizontal={horizontal} />
+        <Soundtrack pullButton={pullButton} roll={roll} />
+        <div className="roll-heading">
+          <RollPicker roll={roll} busy={switching || rewinding || exporting || held || dragging} choose={changeRoll}>
+            <RollTitle fuzzy={fuzzy} face={titleFace} horizontal={horizontal} />
+          </RollPicker>
+        </div>
+        <div inert={switching} className="roll-actions justify-self-end">
+          <DownloadRoll key={roll} horizontal={horizontal} roll={roll} onExport={setExporting} />
+        </div>
       </header>
 
-      <section ref={stage} onContextMenu={event => event.preventDefault()}
+      <section inert={switching} ref={stage} onContextMenu={event => event.preventDefault()}
         onDragStart={event => event.preventDefault()} aria-labelledby="page-title" className={`relative isolate flex-1 ${horizontal ? 'min-h-[218px]' : 'min-h-[calc(var(--hero-camera)*.61+132px)]'}`}
         style={{
+          '--rail-image': edgeTile.backgroundImage,
+          '--rail-width': edgeTile.width + 'px',
           '--roll-scale': horizontal ? 1.08 : 1.02,
           '--hero-camera': 'calc(min(84vw, 72dvh, 516px) * var(--roll-scale))',
           '--landing-center': 'max(calc(var(--device-depth) / 2 + 12px), calc(50% - 26px - min(5dvh, 44px)))',
           '--landing-slot': 'calc(var(--landing-center) + var(--device-depth) / 2)',
-          // The 486×296 cutout has a 376px-wide exit along its lower edge.
-          '--base-camera': horizontal || active ? 'calc(var(--frame-width) * 486 / 376)' : 'var(--hero-camera)',
-          '--camera': 'calc(var(--base-camera) + var(--extra-width, 0px))',
-          '--device-depth': 'calc(var(--camera) * 296 / 486)',
+          // The 904×492 cutout has a 700px-wide exit along its lower edge.
+          '--base-camera': horizontal || active ? 'calc(var(--frame-width) * 904 / 700)' : 'var(--hero-camera)',
+          '--camera': 'calc((var(--base-camera) + var(--extra-width, 0px)) * .95)',
+          '--device-depth': 'calc(var(--camera) * 492 / 904)',
           '--slot': horizontal ? (active ? 'var(--device-depth)' : 'calc(50% + var(--device-depth) / 2)') : (active ? 'calc(36px + var(--device-depth))' : 'var(--landing-slot)'),
           '--track': horizontal ? 'calc(50% - var(--camera) * .03)' : 'calc(50% + var(--extra-width, 0px) * .53)',
           // Reserve room along the pull axis for the canister, one frame and the leader.
           '--frame-width': horizontal
-            ? 'min(calc(310px * var(--roll-scale)), calc((var(--stage-height, 60dvh) - 20px) * 376 / 486), calc((var(--stage-width, 90vw) + 11px) / (296 / 376 + 3 / 2)))'
-            : 'min(calc(min(334px, 66.24vw) * var(--roll-scale)), calc((var(--stage-height, 60dvh) - 52px) / (296 / 376 + 2 / 3)))',
-          '--strip': 'calc(var(--camera) * 376 / 486)',
+            ? 'min(calc(310px * var(--roll-scale)), calc((var(--stage-height, 60dvh) - 20px) * 700 / 904), calc((var(--stage-width, 90vw) + 11px) / (492 / 700 + 3 / 2)))'
+            : 'min(calc(min(334px, 66.24vw) * var(--roll-scale)), calc((var(--stage-height, 60dvh) - 52px) / (492 / 700 + 2 / 3)))',
+          '--strip': 'calc(var(--camera) * 700 / 904)',
           // Remove the sprocket margins before applying the same landscape 3:2 crop on either axis.
           '--pitch': horizontal
-            ? 'calc((var(--frame-width) - 34px) * 3 / 2 + 8px)'
+            ? 'calc((var(--strip) - 34px) * 3 / 2 + 8px)'
             : 'calc((var(--strip) - 36px) * 2 / 3 + 8px)',
           '--cue-delay': returned ? 'calc(var(--travel-time) + 800ms)' : undefined,
           '--travel-time': returned ? '720ms' : '400ms',
@@ -659,13 +803,15 @@ function FilmRoll() {
         {hints}
 
         <div ref={box} className={`pointer-events-none absolute z-20 transition-[top,left,width,height] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'top-[calc(var(--track)+var(--camera)*.03)] left-[calc(var(--slot)-var(--device-depth)+1px)] h-(--camera) w-(--device-depth) -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth)+1px)] left-[calc(var(--track)-var(--camera)*.03)] h-(--device-depth) w-(--camera) -translate-x-1/2'}`}>
-          <img alt="Yellow ISO 200 canister labeled 35mm Film for Coco’s 2026" src={canister} width={486} height={296} draggable={false}
-            className={`absolute top-1/2 left-1/2 h-auto max-w-none drop-shadow-[0_12px_15px_#0005] -translate-1/2 ${horizontal ? 'w-(--camera) -rotate-90' : 'w-full'}`} />
+          <div className={`absolute top-1/2 left-1/2 cartridge-shadow drop-shadow-[0_12px_15px_#0005] -translate-1/2 ${horizontal ? 'w-(--camera) -rotate-90' : 'w-full'}`}>
+            <Cartridge roll={roll} />
+            <span aria-hidden="true" className="gate-shadow" />
+          </div>
         </div>
 
         <div ref={opening} className={`absolute overflow-hidden transition-[top,left] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'inset-y-0 right-[calc(-1*var(--film-bleed))] left-(--slot)' : 'inset-x-0 top-(--slot) -bottom-(--bottom-inset)'}`}>
           <div ref={strip}
-            className={`absolute flex bg-[#303031] shadow-[0_3px_8px_#0005] ${!active && !held ? 'motion-safe:animate-pull-demo' : ''} ${held || returned ? 'transition-[width,left] duration-[var(--travel-time)] ease-[var(--travel-ease)]' : 'transition-[width,transform,left] ease-[cubic-bezier(.22,.8,.25,1)]'} ${horizontal ? 'top-(--track) left-0 h-(--strip) -translate-y-1/2 rounded-r-lg' : 'top-0 left-(--track) w-(--strip) -translate-x-1/2 flex-col rounded-b-lg'}`}
+            className={`absolute flex shadow-[0_3px_8px_#0005] ${!active && !held ? 'motion-safe:animate-pull-demo' : ''} ${held || returned ? 'transition-[width,left] duration-[var(--travel-time)] ease-[var(--travel-ease)]' : 'transition-[width,transform,left] ease-[cubic-bezier(.22,.8,.25,1)]'} ${horizontal ? 'top-(--track) left-0 h-(--strip) -translate-y-1/2 rounded-r-lg' : 'top-0 left-(--track) w-(--strip) -translate-x-1/2 flex-col rounded-b-lg'}`}
             style={{ transform: 'translate(var(--film-x), var(--film-y))',
               animationDelay: returned ? 'var(--cue-delay)' : undefined,
               transitionDuration: rewinding ? `400ms,${rewindMs}ms` : 'var(--travel-time)',
@@ -674,12 +820,12 @@ function FilmRoll() {
             <figure aria-hidden={position <= film.length} className={`relative m-0 shrink-0 ${horizontal ? 'h-full w-(--pitch) px-1 py-[17px]' : 'h-(--pitch) w-full px-[18px] py-1'}`}>
               <Perforations horizontal={horizontal} />
               <div className="film-end" data-exposed={exposed}>
-                <p ref={endNote} className="end-note">{closingLines.map(line => <span key={line}>{line} </span>)}</p>
+                <p ref={endNote} className="end-note" lang="en">{closingLines.map(line => <span key={line}>{line} </span>)}</p>
               </div>
             </figure>
-            {[...film].reverse().map((item, i) => <Frame key={JSON.stringify(item)} item={item} horizontal={horizontal} visible={i >= film.length - shown} />)}
+            {[...film].reverse().map((item, i) => <Frame key={JSON.stringify(item)} item={item} horizontal={horizontal} visible={i >= film.length - shown} nearby={i >= film.length - shown - 1 && i < film.length - shown + 8} />)}
             <div aria-hidden="true" className={`film-leader relative flex shrink-0 items-center justify-center rounded-[inherit] ${horizontal ? 'h-full w-8 [writing-mode:vertical-rl]' : 'h-8 w-full'}`}>
-              <span className="leader-print">{horizontal ? '2026 Memories' : 'Coco’s 2026 Memories'}</span>
+              <span className="leader-print">{horizontal ? '2026 Memories' : fuzzy ? 'Fuzzy’s 2026 Memories' : 'Coco’s 2026 Memories'}</span>
             </div>
           </div>
         </div>
@@ -718,7 +864,7 @@ function FilmRoll() {
         <div id="pull-instructions" style={{ animationDelay: returned ? 'var(--cue-delay)' : undefined }}
           className={`pointer-events-none absolute z-30 flex items-center gap-1.5 text-rust ${horizontal ? 'top-(--track) right-0 left-[calc(var(--slot)+56px)] -translate-y-1/2' : 'top-[calc(var(--slot)+59px)] left-1/2 w-max max-w-full -translate-x-1/2'} ${active ? 'sr-only' : returned ? 'animate-hint-return' : ''}`}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${horizontal ? '-rotate-90' : ''}`}><path d="M8 2v11m-4-4 4 4 4-4" /></svg>
-          <p className="roll-hint font-mono leading-5 text-balance">Pull {horizontal ? 'right' : 'down'} or hold to reveal 2026<span className="sr-only">. Release to pause, pull back to rewind, or tap the canister to rewind the entire roll. Use arrows to step and Escape to rewind.</span></p>
+          <p className="roll-hint font-mono leading-5 text-balance">Pull {horizontal ? 'right' : 'down'} or press and hold to reveal<span className="sr-only">. Release to pause, pull back to rewind, or tap the canister to rewind the entire roll. Use arrows to step and Escape to rewind.</span></p>
         </div>
       </section>
 

@@ -1,4 +1,4 @@
-.film-end::after, .film-leader::before, .emulsion::after, .projection .silver-grain {
+.case-foam::after, .film-end::after, .film-leader::before, .emulsion::after, .projection .silver-grain {
   content: '';
   position: absolute;
   inset: 0;
@@ -8,19 +8,15 @@
   opacity: .14;
 }
 
-/* Keep the same print treatment when a Live Photo starts moving. */
-.film-media {
-  filter: contrast(.91) brightness(1.03) saturate(.88) sepia(.16);
-}
 .emulsion {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 49% 46%, transparent 49%, #30130438 105%),
-    linear-gradient(125deg, #ffb64c13, transparent 52%, #20443b10);
+    radial-gradient(ellipse at 49% 46%, transparent 49%, #32180331 105%),
+    linear-gradient(125deg, #ffb64c0d, transparent 52%, #194b500d);
 }
-.emulsion::after { opacity: .18; }
+.emulsion::after { opacity: .25; filter: contrast(2.4); mix-blend-mode: soft-light; }
 .film-stage { isolation: isolate; }
 .projection {
   position: fixed;
@@ -120,8 +116,12 @@
   font: 400 clamp(10px, 6.4cqw, 15px)/1.45 var(--font-mono);
   font-synthesis: none;
 }
+.film-stage[data-roll=coco] .end-note {
+  font-size: min(4.85cqw, 16px);
+}
 .end-note span { display: block; opacity: 0; }
-.end-note span:last-child { margin-top: 3cqw; }
+.end-note span:nth-child(2),
+.end-note span:nth-child(4) { margin-top: 3cqw; }
 .film-end[data-exposed=true] .end-note span { opacity: 1; }
 
 /* A mottled emulsion gradually fills in until every stroke is solid. */
@@ -138,6 +138,15 @@
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.065 .11' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 0 0 -1'/%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23n)' d='M0 0h160v100H0z'/%3E%3C/svg%3E");
     animation: develop-print 2.5s linear .25s backwards;
   }
+  .film-end[data-exposed=true] .end-note span:nth-child(2):not(:last-child) {
+    animation-delay: .4s;
+  }
+  .film-end[data-exposed=true] .end-note span:nth-child(3) {
+    animation-delay: .55s;
+  }
+  .film-end[data-exposed=true] .end-note span:nth-child(4) {
+    animation-delay: .7s;
+  }
   .film-end[data-exposed=true] .end-note span:last-child {
     animation-delay: .85s;
     mask-position: 0 0, 43px 21px;
@@ -150,4 +159,22 @@
   55%  { opacity: .82; --ink-density: .38; filter: blur(.45px); }
   82%  { opacity: .98; --ink-density: .86; filter: blur(.1px); }
   100% { opacity: 1;   --ink-density: 1;   filter: blur(0); }
+}
+
+/* Keep both shadows clear of the image, including mid-pull. */
+.cartridge-shadow {
+  --opening: calc(50% * 700 / 904 - var(--rail-width) + 1px);
+  clip-path: polygon(-25% -30%, 125% -30%, 125% 140%,
+    calc(53% + var(--opening)) 140%, calc(53% + var(--opening)) 100%,
+    calc(53% - var(--opening)) 100%, calc(53% - var(--opening)) 140%, -25% 140%);
+}
+/* Pin the shadow to the 700px exit in the rotated 904px cartridge. */
+.gate-shadow {
+  position: absolute;
+  top: 100%;
+  left: 53%;
+  translate: -50% 0;
+  width: calc(100% * 700 / 904);
+  height: 17px;
+  background: linear-gradient(#040302bf, #04030259 18%, #0403021f 48%, transparent);
 }

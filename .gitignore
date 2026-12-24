@@ -23,3 +23,5 @@ logs/
 # Local media and macOS metadata
 /public/roll/
 .DS_Store
+/.media/
+/site/
