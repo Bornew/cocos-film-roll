@@ -289,59 +289,107 @@ function Frame({ item, horizontal, visible, nearby }: {
   const canShowStill = Boolean(still && failedStill !== still)
   const canShowMotion = Boolean(nearby && motion)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!video.current) return
     const player = video.current
-    if (!player || !visible) return
+    const frame = player.parentElement!
+    const aperture = player.closest<HTMLElement>('[data-film-opening]')!
+    let disposed = false
     let inView = false
     let retry = 0
     let attempts = 0
+    let reloads = 0
     player.defaultMuted = true
     player.muted = true
     player.playsInline = true
+    player.setAttribute('webkit-playsinline', 'true')
+    player.setAttribute('x5-playsinline', 'true')
+    let started = false
+    function markPlaying() {
+      started = true
+      window.clearTimeout(retry)
+      retry = 0
+    }
+    function interrupted() {
+      started = false
+      scheduleRetry()
+    }
 
-    const syncPlayback = (event?: Event) => {
-      if (!inView || document.hidden) {
+    // During a fast swipe the release event can precede IntersectionObserver.
+    // Check the moving frame against the actual opening while still in the gesture.
+    function overlaps() {
+      const rect = frame.getBoundingClientRect()
+      const gate = aperture.getBoundingClientRect()
+      const w = Math.min(rect.right, gate.right, innerWidth) - Math.max(rect.left, gate.left, 0)
+      const h = Math.min(rect.bottom, gate.bottom, innerHeight) - Math.max(rect.top, gate.top, 0)
+      return w > 0 && h > 0 && w * h >= rect.width * rect.height * .15
+    }
+
+    function scheduleRetry() {
+      if (disposed || retry || !inView || document.hidden || attempts >= 4) return
+      retry = window.setTimeout(() => {
+        retry = 0
+        syncPlayback()
+      }, 180 * 2 ** attempts++)
+    }
+
+    function syncPlayback() {
+      if (disposed) return
+      inView = !document.hidden && overlaps()
+      player.autoplay = inView
+      if (!inView) {
+        window.clearTimeout(retry)
+        retry = attempts = reloads = 0
+        started = false
         player.pause()
         return
       }
-      // A trusted touch can unblock inline playback in low-power browsers.
       if (player.error) {
-        if (!event?.isTrusted || !['touchend', 'pointerup', 'click', 'online'].includes(event.type)) return
-        attempts = 0
+        if (reloads >= 2) return
+        reloads++
         player.load()
       }
-      if (player.paused) void player.play().catch(() => {
-        // Leave the still visible until the next activation.
-      })
+      if (player.paused || !started) {
+        player.muted = true
+        void player.play()?.catch(scheduleRetry)
+      }
     }
-    const retryLoad = () => {
-      if (!inView || document.hidden || attempts >= 2) return
-      window.clearTimeout(retry)
-      retry = window.setTimeout(() => {
-        if (inView && !document.hidden && player.error) player.load()
-      }, 500 * ++attempts)
-    }
-    const observer = new IntersectionObserver(entries => {
-      const entry = entries[entries.length - 1]
-      inView = entry.intersectionRatio >= 0.15
-      if (inView && player.error) retryLoad()
+
+    const activate = () => {
+      attempts = reloads = 0
       syncPlayback()
-    }, { threshold: 0.15 })
-    observer.observe(player.parentElement!)
-    const events = ['touchend', 'pointerup', 'click', 'visibilitychange', 'pageshow', 'online']
-    for (const name of events) window.addEventListener(name, syncPlayback, true)
+    }
+    const observer = new IntersectionObserver(syncPlayback, { threshold: [0, .15, .5] })
+    observer.observe(frame)
+    const events = ['touchstart', 'touchend', 'pointerup', 'click', 'visibilitychange', 'pageshow', 'online', 'focus']
+    for (const name of events) window.addEventListener(name, activate, true)
     player.addEventListener('canplay', syncPlayback)
-    player.addEventListener('error', retryLoad)
+    player.addEventListener('playing', markPlaying)
+    player.addEventListener('pause', interrupted)
+    player.addEventListener('waiting', interrupted)
+    player.addEventListener('stalled', interrupted)
+    document.addEventListener('WeixinJSBridgeReady', activate)
+    player.addEventListener('error', scheduleRetry)
+    aperture.addEventListener('transitionend', syncPlayback)
+    syncPlayback()
     return () => {
+      disposed = true
       window.clearTimeout(retry)
       observer.disconnect()
-      for (const name of events) window.removeEventListener(name, syncPlayback, true)
+      for (const name of events) window.removeEventListener(name, activate, true)
       player.removeEventListener('canplay', syncPlayback)
-      player.removeEventListener('error', retryLoad)
+      player.removeEventListener('playing', markPlaying)
+      player.removeEventListener('pause', interrupted)
+      player.removeEventListener('waiting', interrupted)
+      player.removeEventListener('stalled', interrupted)
+      document.removeEventListener('WeixinJSBridgeReady', activate)
+      player.removeEventListener('error', scheduleRetry)
+      aperture.removeEventListener('transitionend', syncPlayback)
+      player.autoplay = false
       player.pause()
       setPlaying(false)
     }
-  }, [motion, canShowMotion, visible])
+  }, [motion, canShowMotion])
 
   const { view } = item
   const mediaStyle = {
@@ -355,7 +403,7 @@ function Frame({ item, horizontal, visible, nearby }: {
     <Perforations horizontal={horizontal} />
     <div className={`relative isolate grid size-full place-items-center overflow-hidden ${canShowStill || canShowMotion ? 'bg-[#211e1b]' : 'bg-[#ded5c4]'}`}>
       {canShowStill && <img key={still} src={still} alt={item.placeholder ? 'Video placeholder' : item.date ? `${item.month} ${item.day} memory` : 'Memory'} style={mediaStyle} className="absolute inset-0 size-full object-cover" draggable={false} onError={() => setFailedStill(still)} />}
-      {canShowMotion && <video key={motion} ref={video} src={motion} muted loop playsInline preload={visible ? 'auto' : 'metadata'}
+      {canShowMotion && <video key={motion} ref={video} src={motion} muted loop playsInline preload="auto"
         aria-label={photo && still ? 'Live Photo motion' : 'Memory video'}
         style={mediaStyle} className={`absolute inset-0 size-full object-cover ${canShowStill && !playing ? '-z-10' : ''}`}
         onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
@@ -809,7 +857,7 @@ function FilmRoll() {
           </div>
         </div>
 
-        <div ref={opening} className={`absolute overflow-hidden transition-[top,left] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'inset-y-0 right-[calc(-1*var(--film-bleed))] left-(--slot)' : 'inset-x-0 top-(--slot) -bottom-(--bottom-inset)'}`}>
+        <div data-film-opening ref={opening} className={`absolute overflow-hidden transition-[top,left] duration-[var(--travel-time)] ease-[var(--travel-ease)] ${horizontal ? 'inset-y-0 right-[calc(-1*var(--film-bleed))] left-(--slot)' : 'inset-x-0 top-(--slot) -bottom-(--bottom-inset)'}`}>
           <div ref={strip}
             className={`absolute flex shadow-[0_3px_8px_#0005] ${!active && !held ? 'motion-safe:animate-pull-demo' : ''} ${held || returned ? 'transition-[width,left] duration-[var(--travel-time)] ease-[var(--travel-ease)]' : 'transition-[width,transform,left] ease-[cubic-bezier(.22,.8,.25,1)]'} ${horizontal ? 'top-(--track) left-0 h-(--strip) -translate-y-1/2 rounded-r-lg' : 'top-0 left-(--track) w-(--strip) -translate-x-1/2 flex-col rounded-b-lg'}`}
             style={{ transform: 'translate(var(--film-x), var(--film-y))',
@@ -823,7 +871,7 @@ function FilmRoll() {
                 <p ref={endNote} className="end-note" lang="en">{closingLines.map(line => <span key={line}>{line} </span>)}</p>
               </div>
             </figure>
-            {[...film].reverse().map((item, i) => <Frame key={JSON.stringify(item)} item={item} horizontal={horizontal} visible={i >= film.length - shown} nearby={i >= film.length - shown - 1 && i < film.length - shown + 8} />)}
+            {[...film].reverse().map((item, i) => <Frame key={JSON.stringify(item)} item={item} horizontal={horizontal} visible={i >= film.length - shown} nearby={i >= film.length - shown - 2 && i < film.length - shown + 5} />)}
             <div aria-hidden="true" style={{ backgroundColor: filmLeader }} className={`film-leader relative flex shrink-0 items-center justify-center rounded-[inherit] ${horizontal ? 'h-full w-8 [writing-mode:vertical-rl]' : 'h-8 w-full'}`}>
               <span className="leader-print">{horizontal ? '2026 Memories' : fuzzy ? 'Fuzzy’s 2026 Memories' : 'Coco’s 2026 Memories'}</span>
             </div>
