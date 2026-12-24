@@ -1,37 +1,6 @@
 {
-  "redirects": [
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "host",
-          "value": "cocos-film-roll.vercel.app"
-        }
-      ],
-      "destination": "https://fuzzy-film-roll-2026.vercel.app/coco",
-      "permanent": false
-    },
-    {
-      "source": "/coco",
-      "has": [
-        {
-          "type": "host",
-          "value": "cocos-film-roll.vercel.app"
-        }
-      ],
-      "destination": "https://fuzzy-film-roll-2026.vercel.app/coco",
-      "permanent": false
-    },
-    {
-      "source": "/fuzzy",
-      "has": [
-        {
-          "type": "host",
-          "value": "cocos-film-roll.vercel.app"
-        }
-      ],
-      "destination": "https://fuzzy-film-roll-2026.vercel.app/fuzzy",
-      "permanent": false
-    }
-  ]
+  "framework": null,
+  "buildCommand": "node build-rolls.mjs",
+  "outputDirectory": "site",
+  "installCommand": "echo Static build"
 }
