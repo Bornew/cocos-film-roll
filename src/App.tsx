@@ -1,5 +1,5 @@
 import { fadeInTrack, resumeMixer } from './musicFade'
-import { filmBase, filmEdge, holesPerFrame } from './filmEdge'
+import { filmBase, filmLeader, filmEdge, holesPerFrame } from './filmEdge'
 import { createFilmSound } from './filmSound'
 import { filmFilter, msPerFrame } from './filmScene'
 import { exportRoll } from './exportRoll'
@@ -822,7 +822,7 @@ function FilmRoll() {
               </div>
             </figure>
             {[...film].reverse().map((item, i) => <Frame key={JSON.stringify(item)} item={item} horizontal={horizontal} visible={i >= film.length - shown} nearby={i >= film.length - shown - 1 && i < film.length - shown + 8} />)}
-            <div aria-hidden="true" className={`film-leader relative flex shrink-0 items-center justify-center rounded-[inherit] ${horizontal ? 'h-full w-8 [writing-mode:vertical-rl]' : 'h-8 w-full'}`}>
+            <div aria-hidden="true" style={{ backgroundColor: filmLeader }} className={`film-leader relative flex shrink-0 items-center justify-center rounded-[inherit] ${horizontal ? 'h-full w-8 [writing-mode:vertical-rl]' : 'h-8 w-full'}`}>
               <span className="leader-print">{horizontal ? '2026 Memories' : fuzzy ? 'Fuzzy’s 2026 Memories' : 'Coco’s 2026 Memories'}</span>
             </div>
           </div>

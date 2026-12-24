@@ -6,6 +6,8 @@ import {dirname} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 
 const release = {
+  "roll/hawaii-riding.mp4": "3b7b80056e2ba8a925bc9195a846984f99e82d73a8b44e4147dc7df9a6293a4a",
+  "roll/hawaii-riding.webp": "ae950f4bc4e1e879e15c8d747f3eb5f69a79297744cdc77cf536722be5588cac",
   "assets/40bede88d3ad6202.svg": "0f866e780198483af9a091d61e21ba2c025b4bd25346887b565adecd7622d242",
   "assets/53181925c0c9a9c1.svg": "0c90ff844cc0c1a94163abe27c12b49897e56e5a392f7ec439651b5bc8e4a239",
   "assets/dc3e654807857c1a.svg": "685725d4999cf3e7c3b1b30e95c2a35dcd8cdb32d4131049efd788534580c26c",

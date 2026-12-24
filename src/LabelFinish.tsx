@@ -35,16 +35,16 @@ export function LabelFinish({roll}: {roll: 'coco' | 'fuzzy'}) {
         <stop offset=".3" stopColor="#5d2907" stopOpacity=".08"/>
         <stop offset=".45" stopColor="#ffe1ac" stopOpacity=".12"/>
         <stop offset=".68" stopColor="#f8bc65" stopOpacity=".04"/>
-        <stop offset=".8" stopColor="#6b3416" stopOpacity=".11"/>
-        <stop offset="1" stopColor="#1d0f07" stopOpacity=".26"/>
+        <stop offset=".8" stopColor="#1b1918" stopOpacity=".11"/>
+        <stop offset="1" stopColor="#050505" stopOpacity=".26"/>
       </linearGradient>
       <linearGradient id={id+'-seam'}>
-        <stop stopColor="#210d04" stopOpacity=".48"/>
+        <stop stopColor="#100d0b" stopOpacity=".48"/>
         <stop offset=".04" stopColor="#582f10" stopOpacity=".1"/>
         <stop offset=".14" stopColor="#916535" stopOpacity="0"/>
         <stop offset=".86" stopColor="#916535" stopOpacity="0"/>
         <stop offset=".97" stopColor="#582f10" stopOpacity=".12"/>
-        <stop offset="1" stopColor="#210d04" stopOpacity=".48"/>
+        <stop offset="1" stopColor="#100d0b" stopOpacity=".48"/>
       </linearGradient>
     </defs>
     <g clipPath={`url(#${id}-print)`} fill="none" strokeLinecap="round" pointerEvents="none">

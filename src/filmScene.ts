@@ -1,4 +1,4 @@
-import { filmBase, filmEdge } from './filmEdge'
+import { filmBase, filmLeader, filmEdge } from './filmEdge'
 import type { RollId } from './RollPicker'
 import grades from './filmGrades.json'
 import { cartridge } from './cartridge'
@@ -137,7 +137,7 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
       ctx.restore()
     })
     ctx.translate(0, (index + pull) * pitch + nudge)
-    ctx.fillStyle = filmBase
+    ctx.fillStyle = filmLeader
     ctx.beginPath()
     ctx.roundRect(-strip / 2, 0, strip, 32, [0, 0, 6, 6])
     ctx.fill()

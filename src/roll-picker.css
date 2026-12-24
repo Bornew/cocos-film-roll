@@ -3,7 +3,8 @@
 .roll-heading { display: flex; align-items: center; }
 .case-trigger > span:last-child { margin-inline: -3px -10px; }
 .case-trigger:active > span:last-child { scale: .9; }
-.case-trigger:hover { color: var(--color-paper); }
+.case-trigger > .roll-title { color: inherit; }
+.case-trigger:hover, .case-trigger:focus-visible { color: var(--color-paper); }
 @container (max-width: 330px) {
   .roll-heading .roll-title[data-face=poster] { font-size: clamp(12px, (100cqw - 140px) / 10.4, 16px); }
   .soundtrack[data-open=true] ~ .roll-actions { visibility: hidden; }
