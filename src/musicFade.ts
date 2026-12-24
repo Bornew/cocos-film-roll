@@ -17,13 +17,15 @@ export function resumeMixer() {
   if (mixer && mixer.state !== 'running') void mixer.resume().catch(() => {})
 }
 
-export function fadeInTrack(track: HTMLAudioElement) {
+export function fadeInTrack(track: HTMLAudioElement, cue = 0) {
   let channel = channels.get(track)
   if (!channel) {
     try { track.volume = introLevel(0) } catch { /* Read-only volume */ }
     if (track.volume === 1) {
       try {
         mixer ??= new AudioContext()
+        // Never route audible native playback into a suspended iOS mixer.
+        if (mixer.state !== 'running') return () => {}
         const gain = mixer.createGain()
         gain.connect(mixer.destination)
         mixer.createMediaElementSource(track).connect(gain)
@@ -36,7 +38,8 @@ export function fadeInTrack(track: HTMLAudioElement) {
   let frame = 0
   let finished = false
   function update() {
-    const level = introLevel(track.currentTime)
+    const elapsed = Math.max(0, track.currentTime - cue)
+    const level = cue ? .35 + .65 * introLevel(elapsed * 3) : introLevel(elapsed)
     if (channel) channel.gain.value = level
     else track.volume = level
     finished = level >= 1
@@ -46,7 +49,9 @@ export function fadeInTrack(track: HTMLAudioElement) {
     cancelAnimationFrame(frame)
     if (!finished) update()
   }
-  if (channel) channel.gain.value = introLevel(0)
+  if (channel) channel.gain.value = cue ? .35 : introLevel(0)
+  else if (cue) track.volume = .35
+  if (!track.paused && track.readyState >= 3) start()
   track.addEventListener('playing', start)
   return () => {
     cancelAnimationFrame(frame)

@@ -137,7 +137,7 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
       ctx.restore()
     })
     ctx.translate(0, (index + pull) * pitch + nudge)
-    ctx.fillStyle = '#0d0d0c'
+    ctx.fillStyle = filmBase
     ctx.beginPath()
     ctx.roundRect(-strip / 2, 0, strip, 32, [0, 0, 6, 6])
     ctx.fill()

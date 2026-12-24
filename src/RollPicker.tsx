@@ -1,3 +1,4 @@
+import { LabelFinish } from './LabelFinish'
 import { cartridge } from './cartridge'
 import { useId, useRef } from 'react'
 import './roll-picker.css'
@@ -12,6 +13,7 @@ export function Cartridge({ roll }: { roll: RollId }) {
     <defs><clipPath id={clip}><path d={outline} /></clipPath></defs>
     <g clipPath={`url(#${clip})`}>
       <image href={sheet} width="1024" height="1536" y={-offset[roll]} />
+      <LabelFinish roll={roll} />
     </g>
   </svg>
 }

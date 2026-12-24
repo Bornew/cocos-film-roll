@@ -1,17 +1,16 @@
 // One perforation pitch, shared by the live strip and the video renderer.
 export const holesPerFrame = (horizontal: boolean) => horizontal ? 8 : 4
 
-export const filmBase = '#020202ce'
+export const filmBase = '#211009db'
 
 export function filmEdge(horizontal: boolean, pitch: number) {
   const width = horizontal ? 17 : 18
-  // The long axis follows the direction of film travel. Change the space between holes,
-  // not the cutout dimensions, when the frame pitch changes.
+  // Punch across the rail, rotating the cutout with the strip.
   const count = holesPerFrame(horizontal)
   const length = Math.max(1, Math.round(pitch * 4) / 4)
   const step = length / count
-  const across = 6.5
-  const along = Math.min(20, step * .54)
+  const across = 11.5
+  const along = Math.min(8.25, step * .46)
   const tile = document.createElement('canvas')
   tile.width = (horizontal ? length : width) * 4
   tile.height = (horizontal ? width : length) * 4
@@ -21,12 +20,12 @@ export function filmEdge(horizontal: boolean, pitch: number) {
 
   // Smoked acetate, with a thin polished cut edge and a darker image gate.
   const base = ctx.createLinearGradient(0, 0, width, 0)
-  base.addColorStop(0, '#b5aa9873')
-  base.addColorStop(.045, '#080707ea')
-  base.addColorStop(.22, '#030302d6')
+  base.addColorStop(0, '#c8956875')
+  base.addColorStop(.045, '#190c07ed')
+  base.addColorStop(.22, '#291309d7')
   base.addColorStop(.55, filmBase)
-  base.addColorStop(.87, '#050404df')
-  base.addColorStop(1, '#020202ee')
+  base.addColorStop(.87, '#1d0d07e0')
+  base.addColorStop(1, '#160a06ed')
   ctx.fillStyle = base
   ctx.fillRect(0, 0, width, length)
 
@@ -44,13 +43,13 @@ export function filmEdge(horizontal: boolean, pitch: number) {
   ctx.beginPath()
   for (let i = 0; i < count; i++) {
     const start = (i + .5) * step - along / 2
-    ctx.roundRect((width - across) / 2, start, across, along, 1.25)
+    ctx.roundRect((width - across) / 2, start, across, along, 1.65)
   }
   ctx.globalCompositeOperation = 'destination-out'
   ctx.fillStyle = 'black'
   ctx.fill()
   ctx.globalCompositeOperation = 'source-over'
-  ctx.strokeStyle = '#ead4b545'
+  ctx.strokeStyle = '#ecc39a42'
   ctx.lineWidth = .55
   ctx.stroke()
   return { tile, width, backgroundImage: `url(${tile.toDataURL()})` }

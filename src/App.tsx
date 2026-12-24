@@ -9,7 +9,7 @@ import './vinyl.css'
 import imported from './film.json'
 import fuzzyFrames from './fuzzy.json'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react'
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Cartridge, RollPicker, type RollId } from './RollPicker'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
@@ -134,7 +134,8 @@ function DownloadRoll({ horizontal, roll, onExport }: {
   </div>
 }
 
-function Soundtrack({ pullButton, roll }: { roll: RollId; pullButton: RefObject<HTMLButtonElement | null> }) {
+function Soundtrack({ roll }: { roll: RollId }) {
+  const cue = roll === 'coco' ? 64 : 0
   const { music } = rolls[roll]
   const audio = useRef<HTMLAudioElement>(null)
   const userPaused = useRef(false)
@@ -194,14 +195,12 @@ function Soundtrack({ pullButton, roll }: { roll: RollId; pullButton: RefObject<
   }
 
   useEffect(() => {
-    const button = pullButton.current
-    if (!button) return
     function onKey(event: globalThis.KeyboardEvent) {
       if (!event.repeat && (event.key === ' ' || event.key === 'Enter')) startMusic()
     }
 
     const track = audio.current!
-    const stopFade = fadeInTrack(track)
+    const stopFade = fadeInTrack(track, cue)
     startMusic()
     // A pending play() can report paused=false before audio actually starts.
     // Retry synchronously inside the gesture that grants playback permission.
@@ -210,14 +209,14 @@ function Soundtrack({ pullButton, roll }: { roll: RollId; pullButton: RefObject<
       if (!player.current?.contains(event.target as Node)) startMusic()
     }
     for (const name of gestures) document.addEventListener(name, activate, true)
-    button.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey)
     return () => {
       for (const name of gestures) document.removeEventListener(name, activate, true)
       stopFade()
       track.pause()
-      button.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey)
     }
-  }, [pullButton, roll])
+  }, [cue, roll])
 
   function toggle() {
     userPaused.current = playing
@@ -227,7 +226,7 @@ function Soundtrack({ pullButton, roll }: { roll: RollId; pullButton: RefObject<
 
   const label = (playing ? 'Pause ' : 'Play ') + music.name
   return <div className="soundtrack" ref={player} data-open={expanded}>
-    <audio ref={audio} src={music.url} loop preload="auto"
+    <audio ref={audio} src={cue ? music.url + `#t=${cue}` : music.url} autoPlay={!userPaused.current} loop preload="auto"
       onPlaying={() => { setUnavailable(false); setPlaying(true) }}
       onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
       onError={() => { setPlaying(false); setUnavailable(true) }} />
@@ -486,7 +485,6 @@ function FilmRoll() {
   const rewindSound = useRef<HTMLAudioElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
-  const pullButton = useRef<HTMLButtonElement>(null)
   const opening = useRef<HTMLDivElement>(null)
   const active = position > 0 || rewinding || dragging
   const shown = Math.ceil(position)
@@ -751,7 +749,7 @@ function FilmRoll() {
           '--record-travel': held ? 'none' : rewinding ? `rotate ${rewindMs}ms ${rewindEase}` : `rotate 400ms ${snapEase}`,
         } as CSSProperties}
         className={`grid items-center font-mono text-xs uppercase tracking-[.13em] text-muted ${horizontal ? 'roll-header-wide' : 'grid-cols-[1fr_auto_1fr] min-h-[58px] sm:min-h-16'}`}>
-        <Soundtrack pullButton={pullButton} roll={roll} />
+        <Soundtrack roll={roll} />
         <div className="roll-heading">
           <RollPicker roll={roll} busy={switching || rewinding || exporting || held || dragging} choose={changeRoll}>
             <RollTitle fuzzy={fuzzy} face={titleFace} horizontal={horizontal} />
@@ -831,7 +829,7 @@ function FilmRoll() {
         </div>
 
         <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
-          <button ref={pullButton} type="button" aria-label={horizontal ? 'Pull right or press and hold to reveal frames' : 'Pull down or press and hold to reveal frames'} aria-describedby="pull-instructions"
+          <button type="button" aria-label={horizontal ? 'Pull right or press and hold to reveal frames' : 'Pull down or press and hold to reveal frames'} aria-describedby="pull-instructions"
             className={`pointer-events-auto absolute cursor-grab touch-none select-none rounded-md outline-rust transition-[left,top] duration-[var(--travel-time)] ease-[var(--travel-ease)] active:cursor-grabbing ${horizontal ? 'top-(--track) left-[calc(var(--slot)-var(--device-depth))] h-[max(var(--strip),var(--camera))] w-[min(calc(100%_-_var(--slot)_+_var(--device-depth)),calc(var(--device-depth)_+_max(56px,var(--pull))))] -translate-y-1/2' : 'top-[calc(var(--slot)-var(--device-depth))] left-[calc(var(--track)-var(--camera)*.03)] h-[calc(var(--device-depth)_+_max(56px,var(--pull)))] w-(--camera) -translate-x-1/2'} focus-visible:outline-offset-[-3px]`}
             onPointerDown={(event) => {
               if (event.button !== 0 || gesture.current) return
