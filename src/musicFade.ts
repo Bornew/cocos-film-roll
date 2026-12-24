@@ -17,7 +17,7 @@ export function resumeMixer() {
   if (mixer && mixer.state !== 'running') void mixer.resume().catch(() => {})
 }
 
-export function fadeInTrack(track: HTMLAudioElement, cue = 0) {
+export function fadeInTrack(track: HTMLAudioElement, quickIntro = false) {
   let channel = channels.get(track)
   if (!channel) {
     try { track.volume = introLevel(0) } catch { /* Read-only volume */ }
@@ -38,8 +38,8 @@ export function fadeInTrack(track: HTMLAudioElement, cue = 0) {
   let frame = 0
   let finished = false
   function update() {
-    const elapsed = Math.max(0, track.currentTime - cue)
-    const level = cue ? .35 + .65 * introLevel(elapsed * 3) : introLevel(elapsed)
+    const elapsed = track.currentTime
+    const level = quickIntro ? .35 + .65 * introLevel(elapsed * 3) : introLevel(elapsed)
     if (channel) channel.gain.value = level
     else track.volume = level
     finished = level >= 1
@@ -49,8 +49,8 @@ export function fadeInTrack(track: HTMLAudioElement, cue = 0) {
     cancelAnimationFrame(frame)
     if (!finished) update()
   }
-  if (channel) channel.gain.value = cue ? .35 : introLevel(0)
-  else if (cue) track.volume = .35
+  if (channel) channel.gain.value = quickIntro ? .35 : introLevel(0)
+  else if (quickIntro) track.volume = .35
   if (!track.paused && track.readyState >= 3) start()
   track.addEventListener('playing', start)
   return () => {

@@ -12,7 +12,7 @@ const release = {
   "assets/53181925c0c9a9c1.svg": "0c90ff844cc0c1a94163abe27c12b49897e56e5a392f7ec439651b5bc8e4a239",
   "assets/dc3e654807857c1a.svg": "685725d4999cf3e7c3b1b30e95c2a35dcd8cdb32d4131049efd788534580c26c",
   "assets/f38914ad0b2b71d3.svg": "7739e86483e7d4c7745bb2cda2a51390646ff6ba7974aae885b1b9b58700f81c",
-  "assets/lady-marie.mp3": "1277ec39d535701a52ed78081687ac8d70837eb60a719e5ac273bbf2a8eaa5eb",
+  "assets/sweet-disposition.mp3": "6d85bbbb072c104def5f26344ae606ee4972d0d47ea8dd92df54f487f45e6cf7",
   "assets/rewind-accelerating.wav": "36faf25e40682136ef1fa10d233a9b3c33b46bcfe7a09689e82702cd7b4f232e",
   "assets/roll-labels-2026-2QeEG1EQ.png": "709f1c930cf91886db2a206efc93a71636a49f4c073d324aa5eee27a707a7aaa",
   "assets/soft-focus.svg": "268fe5b5ff5d04803535dd9b257234edbc4ea1a445619de91475d0427a309438",

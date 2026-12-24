@@ -19,6 +19,15 @@ function clickBuffer(ctx: AudioContext, lock: boolean) {
 
 export function createFilmSound() {
   const ctx = new AudioContext()
+  // Decode the existing rewind recording on first interaction, so the
+  // return stroke can use the same unlocked output as the pull mechanism.
+  let rewindBuffer: AudioBuffer | undefined
+  let winding: AudioBufferSourceNode | undefined
+  void fetch(import.meta.env.BASE_URL + 'assets/rewind-accelerating.wav')
+    .then(response => response.arrayBuffer())
+    .then(bytes => ctx.decodeAudioData(bytes))
+    .then(buffer => { rewindBuffer = buffer })
+    .catch(() => { /* Native audio remains available if decoding fails. */ })
   const engage = clickBuffer(ctx, false)
   const lock = clickBuffer(ctx, true)
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
@@ -47,6 +56,8 @@ export function createFilmSound() {
   }
 
   function stop() {
+    winding?.stop()
+    winding = undefined
     pendingMove = undefined
     window.clearTimeout(pendingLock)
     if (!friction) return
@@ -58,6 +69,21 @@ export function createFilmSound() {
   }
 
   return {
+    rewind() {
+      if (!rewindBuffer || ctx.state !== 'running') return false
+      const source = ctx.createBufferSource()
+      source.buffer = rewindBuffer
+      const gain = ctx.createGain()
+      gain.gain.value = 1.8
+      source.connect(gain).connect(ctx.destination)
+      source.onended = () => {
+        if (winding === source) winding = undefined
+        gain.disconnect()
+      }
+      source.start()
+      winding = source
+      return true
+    },
     begin() {
       stop()
       velocity = 0
@@ -106,8 +132,11 @@ export function createFilmSound() {
       const ripple = 1 + .24 * (1 - speed) * Math.cos(holes * 2 * Math.PI)
       filter.frequency.setTargetAtTime(900 + speed * 1450, now, .012)
       level.gain.cancelScheduledValues(now)
-      level.gain.setTargetAtTime(.048 * Math.sqrt(speed) * ripple, now, .007)
-      level.gain.setTargetAtTime(0, now + .027, .012)
+      // Keep the slow automatic feed audible under music. Bridge sparse
+      // pointer updates while stop() still cuts the sound on release.
+      const runningLevel = .105 + .09 * speed
+      level.gain.setTargetAtTime(runningLevel * ripple, now, .007)
+      level.gain.setTargetAtTime(0, now + .075, .025)
     },
     tap() {
       if (ctx.state === 'running') click(engage)

@@ -13,7 +13,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Cartridge, RollPicker, type RollId } from './RollPicker'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
-const soundtrackUrl = `${assetPathPrefix}/lady-marie.mp3`
+const soundtrackUrl = `${assetPathPrefix}/sweet-disposition.mp3`
 type FilmFrame = { view?: { zoom: number; x: number; y: number }; date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string; grade?: string; naturalColor?: boolean; placeholder?: boolean }
 const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
 const withMediaUrls = (frames: FilmFrame[]) => frames.map(item => ({
@@ -50,7 +50,7 @@ const rolls = {
       'It begins as a choice,',
       'and becomes an art.',
     ],
-    music: { url: soundtrackUrl, name: 'Lady Marie', artist: 'Blue Dot Sessions' },
+    music: { url: soundtrackUrl, name: 'Sweet Disposition', artist: 'The Temper Trap' },
   },
   fuzzy: {
     film: withMediaUrls(fuzzyFrames as FilmFrame[]),
@@ -135,7 +135,6 @@ function DownloadRoll({ horizontal, roll, onExport }: {
 }
 
 function Soundtrack({ roll }: { roll: RollId }) {
-  const cue = roll === 'coco' ? 64 : 0
   const { music } = rolls[roll]
   const audio = useRef<HTMLAudioElement>(null)
   const userPaused = useRef(false)
@@ -200,7 +199,7 @@ function Soundtrack({ roll }: { roll: RollId }) {
     }
 
     const track = audio.current!
-    const stopFade = fadeInTrack(track, cue)
+    const stopFade = fadeInTrack(track, roll === 'coco')
     startMusic()
     // A pending play() can report paused=false before audio actually starts.
     // Retry synchronously inside the gesture that grants playback permission.
@@ -216,7 +215,7 @@ function Soundtrack({ roll }: { roll: RollId }) {
       track.pause()
       document.removeEventListener('keydown', onKey)
     }
-  }, [cue, roll])
+  }, [roll])
 
   function toggle() {
     userPaused.current = playing
@@ -226,7 +225,7 @@ function Soundtrack({ roll }: { roll: RollId }) {
 
   const label = (playing ? 'Pause ' : 'Play ') + music.name
   return <div className="soundtrack" ref={player} data-open={expanded}>
-    <audio ref={audio} src={cue ? music.url + `#t=${cue}` : music.url} autoPlay={!userPaused.current} loop preload="auto"
+    <audio ref={audio} src={music.url} autoPlay={!userPaused.current} loop preload="auto"
       onPlaying={() => { setUnavailable(false); setPlaying(true) }}
       onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
       onError={() => { setPlaying(false); setUnavailable(true) }} />
@@ -526,10 +525,12 @@ function FilmRoll() {
         { transform: 'translateY(0) scale(1)' },
       ], { duration: 260, easing: 'ease-out' })
     }
+    if (filmSound.current?.rewind()) return
     const sound = rewindSound.current
     if (sound) {
       sound.currentTime = 0
-      void sound.play().catch(() => {})
+      if (sound.error) sound.load()
+      void sound.play().catch(() => filmSound.current?.rewind())
     }
   }
 
@@ -574,8 +575,8 @@ function FilmRoll() {
     const current = gesture.current
     if (!current) return
     const tap = allowTap && !current.dragging && performance.now() < current.start
-    if (tap && current.canister && current.initial > 0) rewindRoll()
-    else if (tap && current.pointer === null) settle(current.initial >= lastFrame ? 0 : current.initial + 1)
+    if (tap && current.initial > 0 && (current.canister || (current.pointer === null && current.initial >= lastFrame))) rewindRoll()
+    else if (tap && current.pointer === null) settle(current.initial + 1)
     else if (current.value === 0 && current.initial === 0 && !current.dragging) {
       cancelAnimationFrame(animation.current)
       gesture.current = null
@@ -674,7 +675,8 @@ function FilmRoll() {
     }
     if (Object.hasOwn(keys, event.key)) {
       event.preventDefault()
-      settle(keys[event.key])
+      if (keys[event.key] === 0 && position > 0) rewindRoll()
+      else settle(keys[event.key])
     }
   }
 
@@ -855,7 +857,7 @@ function FilmRoll() {
               }
             }}
             onBlur={() => { if (gesture.current?.pointer === null) end() }}
-            onClick={(event) => { if (event.detail === 0 && !gesture.current) settle(position === lastFrame ? 0 : position + 1) }}
+            onClick={(event) => { if (event.detail === 0 && !gesture.current) position === lastFrame ? rewindRoll() : settle(position + 1) }}
           />
         </div>
 
