@@ -134,7 +134,7 @@ export function createFilmSound() {
       level.gain.cancelScheduledValues(now)
       // Keep the slow automatic feed audible under music. Bridge sparse
       // pointer updates while stop() still cuts the sound on release.
-      const runningLevel = .105 + .09 * speed
+      const runningLevel = (.105 + .09 * speed) * .5
       level.gain.setTargetAtTime(runningLevel * ripple, now, .007)
       level.gain.setTargetAtTime(0, now + .075, .025)
     },
