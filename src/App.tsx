@@ -13,7 +13,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Cartridge, RollPicker, type RollId } from './RollPicker'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
-const soundtrackUrl = `${assetPathPrefix}/sweet-disposition.mp3`
+const soundtrackUrl = `${assetPathPrefix}/when-i-realized-it-was-love.mp3`
 type FilmFrame = { view?: { zoom: number; x: number; y: number }; date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string; grade?: string; naturalColor?: boolean; placeholder?: boolean }
 const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
 const withMediaUrls = (frames: FilmFrame[]) => frames.map(item => ({
@@ -50,7 +50,7 @@ const rolls = {
       'It begins as a choice,',
       'and becomes an art.',
     ],
-    music: { url: soundtrackUrl, name: 'Sweet Disposition', artist: 'The Temper Trap' },
+    music: { url: soundtrackUrl, name: 'When I Realized It Was Love', artist: 'DANIEL' },
   },
   fuzzy: {
     film: withMediaUrls(fuzzyFrames as FilmFrame[]),

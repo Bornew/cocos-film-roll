@@ -111,7 +111,7 @@ export async function createScene(canvas: HTMLCanvasElement, horizontal: boolean
       if (roll === 'fuzzy') {
         ctx.fillText('Cool Cat (DiCE EDiT) · Queen', width / 2, 55)
       } else {
-        ctx.fillText('Sweet Disposition · The Temper Trap', width / 2, 55)
+        ctx.fillText('When I Realized It Was Love · DANIEL', width / 2, 55)
       }
       ctx.restore()
     }

@@ -99,6 +99,18 @@
   visibility: visible;
   transition-delay: 0s;
 }
+[data-roll="coco"] .soundtrack[data-open=true] .music-panel {
+  width: min(calc(2 * var(--disc) + 246px), 100cqw);
+}
+[data-roll="coco"] .track-title {
+  font-size: clamp(13px, 4.8cqw, 18px);
+}
+@container (max-width: 400px) {
+  [data-roll="coco"] .soundtrack[data-open=true] ~ .roll-actions { visibility: hidden; }
+}
+@container (min-width: 721px) and (max-width: 1024px) {
+  [data-roll="coco"] .soundtrack[data-open=true] ~ .roll-heading { visibility: hidden; }
+}
 .music-panel > div {
   position: absolute;
   left: calc(var(--disc) + 12px);
