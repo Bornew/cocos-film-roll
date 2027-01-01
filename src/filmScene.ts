@@ -3,13 +3,24 @@ import type { RollId } from './RollPicker'
 import grades from './filmGrades.json'
 import { cartridge } from './cartridge'
 
+export type FrameView = { zoom: number; x: number; y: number; flipX?: boolean }
+
+// Align the scaled overflow in display coordinates, even when mirrored.
+export function frameStyle(view?: FrameView) {
+  if (!view) return {}
+  const { zoom, x, y, flipX } = view
+  return {
+    transformOrigin: '0 0',
+    transform: `translate(${((1 - zoom) * x + (flipX ? zoom : 0)) * 100}%, ${(1 - zoom) * y * 100}%) scale(${flipX ? -zoom : zoom}, ${zoom})`,
+  }
+}
+
 export const msPerFrame = 2400
 const defaultFilter = 'contrast(.975) brightness(1.01) saturate(.98) sepia(.055)'
 const filters: Readonly<Record<string, string>> = grades
 
 export function filmFilter(frame?: { naturalColor?: boolean; grade?: string }) {
-  if (frame?.naturalColor) return 'none'
-  return filters[frame?.grade ?? ''] ?? defaultFilter
+  return filters[frame?.grade ?? ''] ?? (frame?.naturalColor ? 'none' : defaultFilter)
 }
 
 const intro = 1.45

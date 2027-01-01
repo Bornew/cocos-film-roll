@@ -1,7 +1,7 @@
 import { fadeInTrack, resumeMixer } from './musicFade'
 import { filmBase, filmLeader, filmEdge, holesPerFrame } from './filmEdge'
 import { createFilmSound } from './filmSound'
-import { filmFilter, msPerFrame } from './filmScene'
+import { filmFilter, msPerFrame, frameStyle, type FrameView } from './filmScene'
 import { exportRoll } from './exportRoll'
 import './film-stock.css'
 import './titles.css'
@@ -14,7 +14,7 @@ import { Cartridge, RollPicker, type RollId } from './RollPicker'
 
 const assetPathPrefix = `${import.meta.env.BASE_URL}assets`
 const soundtrackUrl = `${assetPathPrefix}/when-i-realized-it-was-love.mp3`
-type FilmFrame = { view?: { zoom: number; x: number; y: number }; date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string; grade?: string; naturalColor?: boolean; placeholder?: boolean }
+type FilmFrame = { view?: FrameView; rightView?: FrameView; date: string; month: string; day: string; kind: 'Photo' | 'Video'; still?: string; motion?: string; grade?: string; naturalColor?: boolean; placeholder?: boolean }
 const sample = !imported.length && new URLSearchParams(location.search).get('sample') === '1'
 const withMediaUrls = (frames: FilmFrame[]) => frames.map(item => ({
   ...item,
@@ -47,8 +47,9 @@ const rolls = {
       '2026',
       'We choose to let joy shape us,',
       'and to shape our world with joy.',
-      'It begins as a choice,',
-      'and becomes an art.',
+      'It’s a habit,',
+      'as natural as breathing.',
+      'But it started as a choice.',
     ],
     music: { url: soundtrackUrl, name: 'When I Realized It Was Love', artist: 'DANIEL' },
   },
@@ -304,9 +305,12 @@ function Frame({ item, horizontal, visible, nearby }: {
     player.playsInline = true
     player.setAttribute('webkit-playsinline', 'true')
     player.setAttribute('x5-playsinline', 'true')
+    let lastTime = -1
+    let stalledChecks = 0
     let started = false
     function markPlaying() {
       started = true
+      attempts = 0
       window.clearTimeout(retry)
       retry = 0
     }
@@ -339,7 +343,8 @@ function Frame({ item, horizontal, visible, nearby }: {
       player.autoplay = inView
       if (!inView) {
         window.clearTimeout(retry)
-        retry = attempts = reloads = 0
+        retry = attempts = reloads = stalledChecks = 0
+        lastTime = -1
         started = false
         player.pause()
         return
@@ -359,10 +364,43 @@ function Frame({ item, horizontal, visible, nearby }: {
       attempts = reloads = 0
       syncPlayback()
     }
+    // Some embedded browsers miss intersections during transforms, or resolve
+    // play() while the decoder stays on the poster. Check actual media progress.
+    const monitor = window.setInterval(() => {
+      if (document.hidden) return
+      const inside = overlaps()
+      if (!inView || !inside) {
+        if (inView !== inside) syncPlayback()
+        return
+      }
+      if (player.currentTime !== lastTime && !player.paused) {
+        lastTime = player.currentTime
+        stalledChecks = 0
+        if (!started && lastTime > 0) markPlaying()
+        return
+      }
+      stalledChecks++
+      if (player.paused || player.error) {
+        if (!retry && attempts < 4) syncPlayback()
+        return
+      }
+      if (stalledChecks === 2 && player.readyState >= 2) {
+        player.pause()
+        syncPlayback()
+      }
+      // Avoid restarting slow downloads while they are still buffering.
+      if (stalledChecks >= 6 && reloads < 2 && player.networkState !== player.NETWORK_LOADING) {
+        reloads++
+        stalledChecks = 0
+        player.load()
+        syncPlayback()
+      }
+    }, 650)
     const observer = new IntersectionObserver(syncPlayback, { threshold: [0, .15, .5] })
     observer.observe(frame)
     const events = ['touchstart', 'touchend', 'pointerup', 'click', 'visibilitychange', 'pageshow', 'online', 'focus']
     for (const name of events) window.addEventListener(name, activate, true)
+    player.addEventListener('loadeddata', syncPlayback)
     player.addEventListener('canplay', syncPlayback)
     player.addEventListener('playing', markPlaying)
     player.addEventListener('pause', interrupted)
@@ -375,8 +413,10 @@ function Frame({ item, horizontal, visible, nearby }: {
     return () => {
       disposed = true
       window.clearTimeout(retry)
+      window.clearInterval(monitor)
       observer.disconnect()
       for (const name of events) window.removeEventListener(name, activate, true)
+      player.removeEventListener('loadeddata', syncPlayback)
       player.removeEventListener('canplay', syncPlayback)
       player.removeEventListener('playing', markPlaying)
       player.removeEventListener('pause', interrupted)
@@ -391,19 +431,19 @@ function Frame({ item, horizontal, visible, nearby }: {
     }
   }, [motion, canShowMotion])
 
-  const { view } = item
-  const mediaStyle = {
-    filter: filmFilter(item),
-    transform: view && `scale(${view.zoom})`,
-    transformOrigin: view && `${view.x * 100}% ${view.y * 100}%`,
-  }
+  const mediaStyle = { filter: filmFilter(item), ...frameStyle(item.view) }
   const photo = item.kind === 'Photo'
   const icon = horizontal ? (photo ? '40bede88d3ad6202.svg' : 'f38914ad0b2b71d3.svg') : (photo ? 'dc3e654807857c1a.svg' : '53181925c0c9a9c1.svg')
   return <figure aria-hidden={!visible} className={`relative m-0 shrink-0 ${horizontal ? 'h-full w-(--pitch) px-1 py-[17px]' : 'h-(--pitch) w-full px-[18px] py-1'}`}>
     <Perforations horizontal={horizontal} />
     <div className={`relative isolate grid size-full place-items-center overflow-hidden ${canShowStill || canShowMotion ? 'bg-[#211e1b]' : 'bg-[#ded5c4]'}`}>
       {canShowStill && <img key={still} src={still} alt={item.placeholder ? 'Video placeholder' : item.date ? `${item.month} ${item.day} memory` : 'Memory'} style={mediaStyle} className="absolute inset-0 size-full object-cover" draggable={false} onError={() => setFailedStill(still)} />}
-      {canShowMotion && <video key={motion} ref={video} src={motion} muted loop playsInline preload="auto"
+      {canShowStill && item.rightView && (
+        <div className="absolute inset-0" style={{ clipPath: 'inset(0 0 0 50%)' }}>
+          <img src={still} alt="" style={{ filter: mediaStyle.filter, ...frameStyle(item.rightView) }} className="size-full object-cover" draggable={false} />
+        </div>
+      )}
+      {canShowMotion && <video key={motion} ref={video} src={motion} muted loop playsInline preload={visible ? "auto" : "metadata"}
         aria-label={photo && still ? 'Live Photo motion' : 'Memory video'}
         style={mediaStyle} className={`absolute inset-0 size-full object-cover ${canShowStill && !playing ? '-z-10' : ''}`}
         onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
@@ -868,7 +908,11 @@ function FilmRoll() {
             <figure aria-hidden={position <= film.length} className={`relative m-0 shrink-0 ${horizontal ? 'h-full w-(--pitch) px-1 py-[17px]' : 'h-(--pitch) w-full px-[18px] py-1'}`}>
               <Perforations horizontal={horizontal} />
               <div className="film-end" data-exposed={exposed}>
-                <p ref={endNote} className="end-note" lang="en">{closingLines.map(line => <span key={line}>{line} </span>)}</p>
+                <p ref={endNote} className="end-note" lang="en">
+                  {closingLines.map((line, i) => (
+                    <span key={line} style={{ animationDelay: `${250 + i * 600 / (closingLines.length - 1)}ms` }}>{line} </span>
+                  ))}
+                </p>
               </div>
             </figure>
             {[...film].reverse().map((item, i) => <Frame key={JSON.stringify(item)} item={item} horizontal={horizontal} visible={i >= film.length - shown} nearby={i >= film.length - shown - 2 && i < film.length - shown + 5} />)}

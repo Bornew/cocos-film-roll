@@ -10,5 +10,7 @@
   "redLight": "contrast(.96) brightness(1.05) saturate(.76) sepia(.105)",
   "foliage": "contrast(.956) brightness(1.005) sepia(.12) saturate(1.06)",
   "winterSun": "contrast(.97) brightness(.976) sepia(.195) saturate(1.19)",
-  "flash": "contrast(.982) brightness(.992) sepia(.16) saturate(1.15)"
+  "flash": "contrast(.982) brightness(.992) sepia(.16) saturate(1.15)",
+  "windowLight": "url(#window-shadows) sepia(.105) saturate(1.23)",
+  "pastel": "saturate(1.25)"
 }

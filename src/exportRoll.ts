@@ -1,8 +1,8 @@
 import { fadeInExport } from './musicFade'
 import type { RollId } from './RollPicker'
-import { createScene, filmFilter } from './filmScene'
+import { createScene, filmFilter, type FrameView } from './filmScene'
 
-type Frame = { view?: { zoom: number; x: number; y: number }; date: string; still?: string; motion?: string; grade?: string; naturalColor?: boolean }
+type Frame = { view?: FrameView; rightView?: FrameView; date: string; still?: string; motion?: string; grade?: string; naturalColor?: boolean }
 type Media = HTMLVideoElement | HTMLImageElement
 
 function loadFrame(frame: Frame, signal: AbortSignal): Promise<Media> {
@@ -84,11 +84,26 @@ function draw(ctx: CanvasRenderingContext2D, media: Media | null, item: Frame | 
   if (media) {
     const w = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth
     const h = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight
-    const { zoom = 1, x = .5, y = .5 } = item?.view ?? {}
-    const scale = Math.max(1104 / w, 736 / h) * zoom
-    ctx.filter = filmFilter(item)
-    ctx.drawImage(media, (1104 - w * scale) * x, (736 - h * scale) * y, w * scale, h * scale)
-    ctx.filter = 'none'
+    const drawView = (view?: FrameView, rightOnly = false) => {
+      const { zoom = 1, x = .5, y = .5, flipX } = view ?? {}
+      const scale = Math.max(1104 / w, 736 / h) * zoom
+      ctx.save()
+      ctx.filter = filmFilter(item)
+      if (rightOnly) {
+        ctx.beginPath()
+        ctx.rect(552, 0, 552, 736)
+        ctx.clip()
+      }
+      ctx.translate((1104 - w * scale) * x, (736 - h * scale) * y)
+      if (flipX) {
+        ctx.translate(w * scale, 0)
+        ctx.scale(-1, 1)
+      }
+      ctx.drawImage(media, 0, 0, w * scale, h * scale)
+      ctx.restore()
+    }
+    drawView(item?.view)
+    if (item?.rightView) drawView(item.rightView, true)
     if (!item?.naturalColor) printTexture(ctx)
     const shade = ctx.createLinearGradient(0, 550, 0, 736)
     shade.addColorStop(0, 'transparent')
@@ -109,17 +124,14 @@ function draw(ctx: CanvasRenderingContext2D, media: Media | null, item: Frame | 
     ctx.fillStyle = '#f5e5ca'
     ctx.textAlign = 'center'
     ctx.font = '53px monospace'
+    // Match the extra space before lines two and four on the film strip.
+    const baseline = (i: number) => 78 * i + (i >= 1 ? 32 : 0) + (i >= 3 ? 32 : 0)
+    const firstBaseline = 380 - baseline(lines.length - 1) / 2
     lines.forEach((line, i) => {
       const t = Math.min(1, Math.max(0, (seconds - .25 - i * .6 / Math.max(1, lines.length - 1)) / 2.5))
       ctx.globalAlpha = t * t * (3 - 2 * t)
       ctx.filter = t === 1 ? 'none' : 'blur(' + 10 * (1 - t) ** 2 + 'px)'
-      if (ctx.measureText(line).width <= 1030) {
-        ctx.fillText(line, 552, lines.length === 5 ? [192, 302, 380, 490, 568][i] : 290 + 116 * i)
-      } else {
-        const split = line.lastIndexOf(' ', Math.ceil(line.length / 2))
-        ctx.fillText(line.slice(0, split), 552, 290 + 116 * i, 1030)
-        ctx.fillText(line.slice(split + 1), 552, 368 + 116 * i, 1030)
-      }
+      ctx.fillText(line, 552, firstBaseline + baseline(i), 1030)
     })
   }
   ctx.restore()
